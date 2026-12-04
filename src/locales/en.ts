@@ -8,7 +8,8 @@ export const en: LocaleTable = {
   'error.boot': 'The game failed to start. Please reload the page.',
 
   'menu.play': 'Play',
-  'menu.goal': "Defend the tree from the Mouse King's army. Snow is your only weapon.",
+  'menu.goal':
+    "The Mouse King has seized the ice outpost. Pull Ayaz's slingshot and knock the mice down with snowballs!",
 
   'hud.snow': 'Snow: {amount}',
   'hud.lives': 'Tree: {lives}',
@@ -28,13 +29,18 @@ export const en: LocaleTable = {
   'reject.waveInProgress': 'A wave is already running',
   'reject.generic': 'Not allowed',
 
-  'result.won': 'The tree is saved!',
-  'result.lost': 'The mice took the toys',
+  'level.title': 'Level 1 · Ice Outpost',
+  'level.won': 'Victory!',
+  'level.lost': 'Out of snowballs…',
+  'hud.score': 'Score',
+  'hud.hint': 'Pull the snowball back and let go!',
+  'result.won': 'Outpost freed!',
+  'result.lost': 'The mice held on',
   'result.score': 'Score: {score}',
-  'result.kills': 'For mice: {points}',
-  'result.snow': 'For snow: {points}',
-  'result.lives': 'For the tree: {points}',
-  'result.speed': 'For speed: {points}',
+  'result.mice': 'Mice: {points}',
+  'result.blocks': 'Structures: {points}',
+  'result.snowballs': 'Spare snowballs: {points}',
+  'result.miceCount': 'Mice defeated: {defeated} of {total}',
   'result.again': 'Play again',
   'result.menu': 'Menu',
 };

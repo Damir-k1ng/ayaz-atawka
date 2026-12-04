@@ -1,18 +1,28 @@
 import * as Phaser from 'phaser';
-import { BUILDING_TEXTURE, ENEMY_TEXTURE } from '../art/textureKeys';
-import { GAME_WIDTH, PALETTE } from '../config/gameConfig';
+import { ART } from '../art/assetManifest';
+import { PALETTE } from '../config/gameConfig';
 import { i18n } from '../core/I18n';
 import { nextScene, SCENES } from '../core/SceneFlow';
 import { getTelegram } from '../core/services';
+import { uiScaleFor } from '../sling/camera';
 import { Button } from '../ui/Button';
+import { addPanel, buildScreenBackdrop } from '../ui/ScreenBackdrop';
+import { relayoutOnResize } from '../ui/relayoutOnResize';
 import { labelStyle } from '../ui/textStyle';
 
-const TEXT_WRAP_WIDTH = GAME_WIDTH - 96;
 const PLAY_KEYS: readonly string[] = ['Enter', 'NumpadEnter', 'Space'];
-const CAST_Y = 1040;
-const CAST_SCALE = 1.7;
+const PANEL_MAX_WIDTH = 820;
+const SIDE_PADDING = 48;
+const HERO_HEIGHT = 380;
+const DEPTH = { cast: 40, ui: 70 } as const;
+/** Мыши справа: сдвиг по ширине экрана и высота картинки. */
+const CAST = [
+  { kind: 'soldier', dx: -0.1, height: 120 },
+  { kind: 'king', dx: 0, height: 190 },
+  { kind: 'helmet', dx: 0.1, height: 125 },
+] as const;
 
-/** Стартовый экран: название, цель игры одной фразой и кнопка «Играть». */
+/** Стартовый экран: зимняя ночь, герой против армии Мышиного короля, кнопка «Играть». */
 export class MenuScene extends Phaser.Scene {
   private playButton: Button | null = null;
   private isStarting = false;
@@ -23,53 +33,104 @@ export class MenuScene extends Phaser.Scene {
 
   create(): void {
     this.isStarting = false;
-    const centerX = GAME_WIDTH / 2;
+    const uiScale = uiScaleFor(this.scale.width, this.scale.height);
+    // Раскладка в «виртуальных» пикселях: в портрете камера увеличивает всё разом, без растяжения.
+    const width = this.scale.width / uiScale;
+    const height = this.scale.height / uiScale;
+    this.cameras.main.setZoom(uiScale).centerOn(width / 2, height / 2);
+    const centerX = width / 2;
+    const { groundY } = buildScreenBackdrop(this, width, height);
+    this.addCast(width, groundY);
 
+    const [name = '', subtitle = ''] = i18n.t('game.title').split(': ');
+    const titleY = height * 0.13;
+    this.add
+      .text(centerX, titleY, name, {
+        ...labelStyle({ fontSizePx: 96, isBold: true, color: PALETTE.gold }),
+        stroke: '#2a0a0c',
+        strokeThickness: 14,
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.ui)
+      .setShadow(0, 8, '#000000', 16, true, true);
+    this.add
+      .text(centerX, titleY + 82, subtitle, {
+        ...labelStyle({ fontSizePx: 46, isBold: true }),
+        stroke: '#0b1026',
+        strokeThickness: 8,
+      })
+      .setOrigin(0.5)
+      .setDepth(DEPTH.ui);
+
+    const panelWidth = Math.min(PANEL_MAX_WIDTH, width - SIDE_PADDING * 2);
+    const panelY = titleY + 210;
+    addPanel(this, centerX, panelY, panelWidth, 150);
     this.add
       .text(
         centerX,
-        320,
-        i18n.t('game.title'),
-        labelStyle({ fontSizePx: 62, isBold: true, wrapWidth: TEXT_WRAP_WIDTH }),
-      )
-      .setOrigin(0.5);
-    this.add
-      .text(
-        centerX,
-        470,
+        panelY - 38,
         i18n.t('twist.theme'),
-        labelStyle({ fontSizePx: 30, color: PALETTE.gold }),
+        labelStyle({ fontSizePx: 26, color: PALETTE.gold }),
       )
-      .setOrigin(0.5);
-    this.add
-      .text(centerX, 516, i18n.t('twist.name'), labelStyle({ fontSizePx: 30, color: PALETTE.gold }))
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(DEPTH.ui);
     this.add
       .text(
         centerX,
-        640,
+        panelY + 20,
         i18n.t('menu.goal'),
-        labelStyle({ fontSizePx: 30, wrapWidth: TEXT_WRAP_WIDTH }),
+        labelStyle({ fontSizePx: 28, wrapWidth: panelWidth - 60 }),
       )
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(DEPTH.ui);
 
     this.playButton = new Button(this, {
       x: centerX,
-      y: 830,
-      width: 340,
-      height: 124,
+      y: panelY + 190,
+      width: 360,
+      height: 116,
       label: i18n.t('menu.play'),
-      fontSizePx: 46,
+      fontSizePx: 50,
+      depth: DEPTH.ui,
       onPress: this.handlePlay,
     });
 
-    // Действующие лица: защитники слева, мышиный король справа.
-    this.add.image(centerX - 190, CAST_Y, BUILDING_TEXTURE.snowman).setScale(CAST_SCALE);
-    this.add.image(centerX - 40, CAST_Y, BUILDING_TEXTURE.nutcracker).setScale(CAST_SCALE);
-    this.add.image(centerX + 170, CAST_Y, ENEMY_TEXTURE.king).setScale(CAST_SCALE);
-
+    this.cameras.main.fadeIn(300, 5, 8, 28);
+    relayoutOnResize(this, () => this.isStarting);
     this.input.keyboard?.on(Phaser.Input.Keyboard.Events.ANY_KEY_DOWN, this.handleKeyDown);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.handleShutdown);
+  }
+
+  /** Герой слева, мыши справа — сразу видно, кто против кого. */
+  private addCast(width: number, groundY: number): void {
+    const hero = this.add
+      .image(width * 0.17, groundY + 10, ART.ayaz)
+      .setOrigin(0.5, 1)
+      .setDepth(DEPTH.cast);
+    hero.setScale(HERO_HEIGHT / hero.height);
+    this.tweens.add({
+      targets: hero,
+      scaleY: hero.scaleY * 1.025,
+      duration: 1400,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+    for (const member of CAST) {
+      const mouse = this.add
+        .image(width * (0.83 + member.dx), groundY + 6, ART.mouse[member.kind])
+        .setOrigin(0.5, 0.92)
+        .setDepth(DEPTH.cast);
+      mouse.setScale(member.height / mouse.height);
+      this.tweens.add({
+        targets: mouse,
+        y: groundY - 10,
+        duration: 500 + member.height * 2,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
   }
 
   private readonly handlePlay = (): void => {

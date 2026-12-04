@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { PALETTE } from '../config/gameConfig';
+import { linear, paintTexture, roundRect } from '../art/canvas';
 import { labelStyle } from './textStyle';
 
 export interface ButtonOptions {
@@ -13,44 +13,76 @@ export interface ButtonOptions {
   readonly depth?: number;
 }
 
-const FILL = 0x1b2550;
-const FILL_HOVER = 0x2a3a78;
-const STROKE_WIDTH = 3;
 const DEFAULT_FONT_SIZE = 28;
-const PRESS_SCALE = 0.95;
+const PRESS_SCALE = 0.93;
+const HOVER_SCALE = 1.05;
 const PRESS_DURATION_MS = 70;
+const SHADOW = 8;
+const SELECTED_TINT = 0xffe2a0;
+
+/** Текстура кнопки под размер: красная глазурь, золотая кайма, блик и тень. */
+function buttonTexture(scene: Phaser.Scene, width: number, height: number): string {
+  const key = `ui-button-${Math.round(width)}x${Math.round(height)}`;
+  paintTexture(scene, key, width, height + SHADOW, (ctx) => {
+    const radius = height * 0.32;
+    ctx.fillStyle = 'rgba(5, 8, 28, 0.45)';
+    roundRect(ctx, 2, SHADOW, width - 4, height, radius);
+    ctx.fill();
+    ctx.fillStyle = linear(ctx, 0, 0, 0, height, [
+      [0, '#f0574c'],
+      [0.5, '#c8302c'],
+      [1, '#7d1418'],
+    ]);
+    roundRect(ctx, 2, 2, width - 4, height - 4, radius);
+    ctx.fill();
+    ctx.strokeStyle = '#f5c95a';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    roundRect(ctx, 10, 7, width - 20, height * 0.38, radius * 0.7);
+    ctx.fill();
+  });
+  return key;
+}
 
 /** Кнопка с состояниями «наведена», «нажата» и «выбрана». Работает от тача, мыши и клавиатуры. */
 export class Button {
   private readonly scene: Phaser.Scene;
-  private readonly background: Phaser.GameObjects.Rectangle;
+  private readonly background: Phaser.GameObjects.Image;
   private readonly labelText: Phaser.GameObjects.Text;
   private readonly onPress: () => void;
-  private isSelected = false;
-  private isHovered = false;
 
   constructor(scene: Phaser.Scene, options: ButtonOptions) {
     const depth = options.depth ?? 0;
     this.scene = scene;
     this.onPress = options.onPress;
     this.background = scene.add
-      .rectangle(options.x, options.y, options.width, options.height, FILL)
-      .setStrokeStyle(STROKE_WIDTH, PALETTE.gold, 0.9)
+      .image(options.x, options.y, buttonTexture(scene, options.width, options.height))
+      .setOrigin(0.5, options.height / 2 / (options.height + SHADOW))
       .setDepth(depth)
       .setInteractive({ useHandCursor: true });
     this.labelText = scene.add
-      .text(
-        options.x,
-        options.y,
-        options.label,
-        labelStyle({ fontSizePx: options.fontSizePx ?? DEFAULT_FONT_SIZE, isBold: true }),
-      )
+      .text(options.x, options.y, options.label, {
+        ...labelStyle({ fontSizePx: options.fontSizePx ?? DEFAULT_FONT_SIZE, isBold: true }),
+        stroke: '#5a0c10',
+        strokeThickness: 5,
+      })
       .setOrigin(0.5)
       .setDepth(depth + 1);
 
     this.background.on(Phaser.Input.Events.POINTER_DOWN, this.handleDown);
     this.background.on(Phaser.Input.Events.POINTER_OVER, this.handleOver);
     this.background.on(Phaser.Input.Events.POINTER_OUT, this.handleOut);
+  }
+
+  /** Объекты кнопки — чтобы положить их в слой нужной камеры. */
+  get objects(): readonly Phaser.GameObjects.GameObject[] {
+    return [this.background, this.labelText];
+  }
+
+  setPosition(x: number, y: number): void {
+    this.background.setPosition(x, y);
+    this.labelText.setPosition(x, y);
   }
 
   /** Нажатие с клавиатуры: то же действие и та же анимация, что и от указателя. */
@@ -71,8 +103,8 @@ export class Button {
   }
 
   setSelected(isSelected: boolean): void {
-    this.isSelected = isSelected;
-    this.refresh();
+    if (isSelected) this.background.setTint(SELECTED_TINT);
+    else this.background.clearTint();
   }
 
   setLabel(label: string): void {
@@ -89,18 +121,15 @@ export class Button {
     this.background.off(Phaser.Input.Events.POINTER_DOWN, this.handleDown);
     this.background.off(Phaser.Input.Events.POINTER_OVER, this.handleOver);
     this.background.off(Phaser.Input.Events.POINTER_OUT, this.handleOut);
+    this.scene.tweens.killTweensOf([this.background, this.labelText]);
     this.background.destroy();
     this.labelText.destroy();
   }
 
-  private refresh(): void {
-    const fill = this.isSelected ? PALETTE.red : this.isHovered ? FILL_HOVER : FILL;
-    this.background.setFillStyle(fill);
-    this.background.setStrokeStyle(
-      STROKE_WIDTH,
-      this.isSelected ? PALETTE.snow : PALETTE.gold,
-      this.isSelected ? 1 : 0.9,
-    );
+  private setHover(isHovered: boolean): void {
+    const scale = isHovered ? HOVER_SCALE : 1;
+    this.background.setScale(scale);
+    this.labelText.setScale(scale);
   }
 
   private readonly handleDown = (): void => {
@@ -108,12 +137,10 @@ export class Button {
   };
 
   private readonly handleOver = (): void => {
-    this.isHovered = true;
-    this.refresh();
+    this.setHover(true);
   };
 
   private readonly handleOut = (): void => {
-    this.isHovered = false;
-    this.refresh();
+    this.setHover(false);
   };
 }

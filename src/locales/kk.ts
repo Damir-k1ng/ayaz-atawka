@@ -9,7 +9,8 @@ export const kk: LocaleTable = {
   'error.boot': 'Ойынды іске қосу мүмкін болмады. Бетті жаңартыңыз.',
 
   'menu.play': 'Ойнау',
-  'menu.goal': 'Шыршаны Тышқан патшасының әскерінен қорға. Жалғыз қаруың — қар.',
+  'menu.goal':
+    'Тышқан патша мұз бекетін басып алды. Аяздың атқышын тартып, тышқандарды қар кесегімен құлат!',
 
   'hud.snow': 'Қар: {amount}',
   'hud.lives': 'Шырша: {lives}',
@@ -29,13 +30,18 @@ export const kk: LocaleTable = {
   'reject.waveInProgress': 'Толқын жүріп жатыр',
   'reject.generic': 'Бұлай болмайды',
 
-  'result.won': 'Шырша аман қалды!',
-  'result.lost': 'Тышқандар ойыншықтарды алып кетті',
+  'level.title': '1-деңгей · Мұз бекеті',
+  'level.won': 'Жеңіс!',
+  'level.lost': 'Қар кесектері таусылды…',
+  'hud.score': 'Ұпай',
+  'hud.hint': 'Қар кесегін артқа тартып, жібер!',
+  'result.won': 'Бекет азат етілді!',
+  'result.lost': 'Тышқандар төтеп берді',
   'result.score': 'Ұпай: {score}',
-  'result.kills': 'Тышқандар үшін: {points}',
-  'result.snow': 'Қар үшін: {points}',
-  'result.lives': 'Шырша үшін: {points}',
-  'result.speed': 'Жылдамдық үшін: {points}',
+  'result.mice': 'Тышқандар үшін: {points}',
+  'result.blocks': 'Құрылыстар үшін: {points}',
+  'result.snowballs': 'Қар кесектері үшін: {points}',
+  'result.miceCount': 'Тышқандар: {total} ішінен {defeated}',
   'result.again': 'Қайтадан',
   'result.menu': 'Мәзірге',
 };
