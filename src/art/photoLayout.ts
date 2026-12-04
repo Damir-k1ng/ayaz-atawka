@@ -58,6 +58,44 @@ export function placeInWorld(image: ImageSize, world: PhotoWorld, spec: PhotoSpe
   };
 }
 
+/** Как вести себя картинке на высоком портретном кадре. */
+export interface PortraitRules {
+  /** Какая доля кадра сверху остаётся ночным небом (под кнопками и счётом). */
+  readonly skyShare: number;
+  /** Предел роста: дальше картинка слишком размыта. */
+  readonly maxHeight: number;
+  /** Какая часть картинки по ширине (доля) встаёт в центр уровня. */
+  readonly focusPart: number;
+}
+
+/** Видимая часть мира по высоте. isFollow — портретный кадр, который ведёт действие. */
+export interface PhotoView {
+  readonly isFollow: boolean;
+  readonly top: number;
+  readonly height: number;
+}
+
+/**
+ * Картинка под кадр камеры. В альбоме — как placeInWorld. В портрете кадр очень высокий:
+ * картинка растёт (равномерно), пока её верх не дойдёт до полосы неба skyShare, снежное
+ * поле остаётся на земле, а в центр уровня встаёт focusPart — юрты и луна.
+ */
+export function fitToView(
+  image: ImageSize,
+  world: PhotoWorld,
+  spec: PhotoSpec,
+  rules: PortraitRules,
+  view: PhotoView,
+): PhotoPlacement {
+  const base = placeInWorld(image, world, spec);
+  if (!view.isFollow) return base;
+  const wantedTop = view.top + rules.skyShare * view.height;
+  const wantedHeight = (world.groundY - wantedTop) / spec.groundAt;
+  const displayHeight = Math.min(rules.maxHeight, Math.max(spec.displayHeight, wantedHeight));
+  const placed = placeInWorld(image, world, { ...spec, displayHeight });
+  return { ...placed, left: world.width / 2 - rules.focusPart * placed.displayWidth };
+}
+
 /** Мировые координаты точки, заданной в долях картинки (окно юрты, луна). */
 export function photoPoint(placed: PhotoBox, part: PhotoPart): { x: number; y: number } {
   return {

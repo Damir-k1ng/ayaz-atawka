@@ -1,8 +1,9 @@
 import * as Phaser from 'phaser';
 import { ART, isFileTexture, SCENE_PHOTO } from '../art/assetManifest';
 import { BACKDROP_WIDTH } from '../art/environment';
-import { photoPoint, placeInWorld } from '../art/photoLayout';
-import { addWindowLights } from '../art/photoLights';
+import { fitToView, photoPoint, placeInWorld } from '../art/photoLayout';
+import { addWindowLights, placeWindowLights } from '../art/photoLights';
+import type { CameraFrame } from '../sling/camera';
 import type { LevelDef } from '../sling/level';
 
 /** Насколько высоко над миром тянется небо: на портретном экране виден верх. */
@@ -23,10 +24,11 @@ export function buildBackdrop(
   scene: Phaser.Scene,
   layer: Phaser.GameObjects.Layer,
   level: LevelDef,
-): void {
-  if (isFileTexture(scene, ART.scenePhoto)) buildPhotoBackdrop(scene, layer, level);
-  else buildPaintedBackdrop(scene, layer, level);
+): Backdrop {
   layer.add(addSnowfall(scene, level));
+  if (isFileTexture(scene, ART.scenePhoto)) return buildPhotoBackdrop(scene, layer, level);
+  buildPaintedBackdrop(scene, layer, level);
+  return STATIC_BACKDROP;
 }
 
 /**
@@ -186,78 +188,55 @@ function addSnowfall(
 /** Сколько картинки по краям растворяется в небе и снегу. */
 const PHOTO_TOP_FADE = 170;
 const PHOTO_BOTTOM_FADE = 140;
+const MOON_RAYS_SIZE = 900;
+
+/** Фон уровня. layout — подстроиться под кадр камеры (поворот экрана, смена размера). */
+export interface Backdrop {
+  layout(frame: CameraFrame): void;
+}
+
+const STATIC_BACKDROP: Backdrop = {
+  layout: () => undefined,
+};
 
 /**
  * Фон из CGI-пейзажа: картинка без искажения стоит так, что её снежное поле совпадает
  * с землёй. По бокам — зеркальные копии (сверхширокий экран), выше — ночное небо
- * её верхнего цвета, ниже — снег её нижнего цвета (портрет). Поверх — живые детали:
- * мерцают окна юрт, дышат лучи луны, ползёт туман.
+ * её верхнего цвета, ниже — снег её нижнего цвета. В портрете картинка крупнее и закрывает
+ * высокий кадр (fitToView). Поверх — живые детали: мерцают окна юрт, дышат лучи луны,
+ * ползёт туман.
  */
 function buildPhotoBackdrop(
   scene: Phaser.Scene,
   layer: Phaser.GameObjects.Layer,
   level: LevelDef,
-): void {
-  const frame = scene.textures.getFrame(ART.scenePhoto);
-  const placed = placeInWorld(
-    { width: frame.realWidth, height: frame.realHeight },
-    level.world,
-    SCENE_PHOTO,
-  );
+): Backdrop {
+  const texture = scene.textures.getFrame(ART.scenePhoto);
+  const image = { width: texture.realWidth, height: texture.realHeight };
   const centerX = level.world.width / 2;
-  const span = placed.displayWidth * 3;
   const skyTop = -SKY_ABOVE;
-  const skyHeight = placed.top - skyTop + 2;
+  const sides = [-1, 0, 1] as const;
 
-  const sky = scene.add
-    .rectangle(centerX, skyTop, span, skyHeight, SCENE_PHOTO.topColor)
-    .setOrigin(0.5, 0)
-    .setDepth(-100);
-  const skyShade = scene.add
-    .image(centerX, skyTop, ART.fx.skyShade)
-    .setOrigin(0.5, 0)
-    .setDisplaySize(span, skyHeight * 0.85)
-    .setDepth(-99);
-  const stars = scene.add
-    .image(centerX, skyTop, ART.stars)
-    .setOrigin(0.5, 0)
-    .setDisplaySize(span, skyHeight + PHOTO_TOP_FADE)
-    .setAlpha(0.8)
-    .setDepth(-98);
-
-  const photos = [-1, 0, 1].map((side) =>
+  const sky = scene.add.rectangle(0, skyTop, 1, 1, SCENE_PHOTO.topColor).setOrigin(0.5, 0);
+  const skyShade = scene.add.image(0, skyTop, ART.fx.skyShade).setOrigin(0.5, 0);
+  const stars = scene.add.image(0, skyTop, ART.stars).setOrigin(0.5, 0).setAlpha(0.8);
+  // Соседние копии отражены: на стыке картинка продолжает саму себя.
+  const photos = sides.map((side) =>
     scene.add
-      .image(centerX + side * placed.displayWidth, placed.top, ART.scenePhoto)
+      .image(0, 0, ART.scenePhoto)
       .setOrigin(0.5, 0)
-      .setDisplaySize(placed.displayWidth, placed.displayHeight)
-      // Соседние копии отражены: на стыке картинка продолжает саму себя.
       .setFlipX(side !== 0)
       .setDepth(-90),
   );
-  const topFade = scene.add
-    .image(centerX, placed.top - 1, ART.fx.skyFade)
-    .setOrigin(0.5, 0)
-    .setDisplaySize(span, PHOTO_TOP_FADE)
-    .setDepth(-89);
-  const bottomFade = scene.add
-    .image(centerX, placed.bottom + 1, ART.fx.snowFade)
-    .setOrigin(0.5, 1)
-    .setDisplaySize(span, PHOTO_BOTTOM_FADE)
-    .setDepth(-89);
-  const deepSnow = scene.add
-    .rectangle(centerX, placed.bottom, span, DEEP_SNOW_HEIGHT, SCENE_PHOTO.bottomColor)
-    .setOrigin(0.5, 0)
-    .setDepth(-89);
-
-  const moon = photoPoint(placed, SCENE_PHOTO.moon);
+  const topFade = scene.add.image(0, 0, ART.fx.skyFade).setOrigin(0.5, 0);
+  const bottomFade = scene.add.image(0, 0, ART.fx.snowFade).setOrigin(0.5, 1);
+  const deepSnow = scene.add.rectangle(0, 0, 1, 1, SCENE_PHOTO.bottomColor).setOrigin(0.5, 0);
   const moonRays = scene.add
-    .image(moon.x - 60, moon.y, ART.fx.moonRays)
+    .image(0, 0, ART.fx.moonRays)
     .setOrigin(0.5, 0)
-    .setDisplaySize(900, 900)
     .setRotation(0.35)
     .setAlpha(0.08)
-    .setBlendMode(Phaser.BlendModes.ADD)
-    .setDepth(-88);
+    .setBlendMode(Phaser.BlendModes.ADD);
   scene.tweens.add({
     targets: moonRays,
     alpha: { from: 0.04, to: 0.1 },
@@ -266,16 +245,15 @@ function buildPhotoBackdrop(
     repeat: -1,
     ease: 'Sine.easeInOut',
   });
+  sky.setDepth(-100);
+  skyShade.setDepth(-99);
+  stars.setDepth(-98);
+  for (const edge of [topFade, bottomFade, deepSnow]) edge.setDepth(-89);
+  moonRays.setDepth(-88);
 
   // Окна мерцают и на отражённых копиях: на широком экране видны и они.
-  const windows = [-1, 0, 1].flatMap((side) =>
-    addWindowLights(
-      scene,
-      { ...placed, left: placed.left + side * placed.displayWidth },
-      -88,
-      side !== 0,
-    ),
-  );
+  const base = placeInWorld(image, level.world, SCENE_PHOTO);
+  const windows = sides.map((side) => addWindowLights(scene, base, -88, side !== 0));
 
   // Низкий туман над полем: снег «дышит», а персонажи стоят в дымке, а не на картинке.
   const fog = scene.add
@@ -301,7 +279,37 @@ function buildPhotoBackdrop(
     bottomFade,
     deepSnow,
     moonRays,
-    ...windows,
+    ...windows.flat(),
     fog,
   ]);
+
+  return {
+    layout(frame: CameraFrame): void {
+      const view = {
+        isFollow: frame.isFollow,
+        top: frame.centerY - frame.visibleHeight / 2,
+        height: frame.visibleHeight,
+      };
+      const placed = fitToView(image, level.world, SCENE_PHOTO, SCENE_PHOTO.portrait, view);
+      const middle = placed.left + placed.displayWidth / 2;
+      const span = placed.displayWidth * 3;
+      const skyHeight = placed.top - skyTop + 2;
+      sky.setPosition(middle, skyTop).setSize(span, skyHeight);
+      skyShade.setPosition(middle, skyTop).setDisplaySize(span, skyHeight * 0.85);
+      stars.setPosition(middle, skyTop).setDisplaySize(span, skyHeight + PHOTO_TOP_FADE);
+      sides.forEach((side, index) => {
+        const left = placed.left + side * placed.displayWidth;
+        photos[index]
+          ?.setPosition(left + placed.displayWidth / 2, placed.top)
+          .setDisplaySize(placed.displayWidth, placed.displayHeight);
+        placeWindowLights(windows[index] ?? [], { ...placed, left }, side !== 0);
+      });
+      topFade.setPosition(middle, placed.top - 1).setDisplaySize(span, PHOTO_TOP_FADE);
+      bottomFade.setPosition(middle, placed.bottom + 1).setDisplaySize(span, PHOTO_BOTTOM_FADE);
+      deepSnow.setPosition(middle, placed.bottom).setSize(span, DEEP_SNOW_HEIGHT);
+      const moon = photoPoint(placed, SCENE_PHOTO.moon);
+      const raysSize = MOON_RAYS_SIZE * (placed.displayHeight / SCENE_PHOTO.displayHeight);
+      moonRays.setPosition(moon.x - 60, moon.y).setDisplaySize(raysSize, raysSize);
+    },
+  };
 }

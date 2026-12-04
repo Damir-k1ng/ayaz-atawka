@@ -15,12 +15,9 @@ export function addWindowLights(
   depth: number,
   isMirrored = false,
 ): Phaser.GameObjects.Image[] {
-  return SCENE_PHOTO.windows.map((window) => {
-    const at = photoPoint(box, { x: isMirrored ? 1 - window.x : window.x, y: window.y });
-    const size = window.size * box.displayWidth * GLOW_SPREAD;
+  const glows = SCENE_PHOTO.windows.map(() => {
     const glow = scene.add
-      .image(at.x, at.y, ART.fx.windowGlow)
-      .setDisplaySize(size, size)
+      .image(0, 0, ART.fx.windowGlow)
       .setAlpha(0.5)
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(depth);
@@ -34,5 +31,22 @@ export function addWindowLights(
       ease: 'Sine.easeInOut',
     });
     return glow;
+  });
+  placeWindowLights(glows, box, isMirrored);
+  return glows;
+}
+
+/** Ставит ореолы (из addWindowLights) на окна картинки, когда она переехала или выросла. */
+export function placeWindowLights(
+  glows: readonly Phaser.GameObjects.Image[],
+  box: PhotoBox,
+  isMirrored = false,
+): void {
+  SCENE_PHOTO.windows.forEach((window, index) => {
+    const glow = glows[index];
+    if (glow === undefined) return;
+    const at = photoPoint(box, { x: isMirrored ? 1 - window.x : window.x, y: window.y });
+    const size = window.size * box.displayWidth * GLOW_SPREAD;
+    glow.setPosition(at.x, at.y).setDisplaySize(size, size);
   });
 }

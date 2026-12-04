@@ -8,7 +8,7 @@ import { i18n } from '../core/I18n';
 import { setLevelResult } from '../core/RunState';
 import { nextScene, SCENES, type FlowEvent } from '../core/SceneFlow';
 import { getTelegram } from '../core/services';
-import { buildBackdrop } from '../level/Backdrop';
+import { buildBackdrop, type Backdrop } from '../level/Backdrop';
 import { Fx } from '../level/Fx';
 import { LevelHud } from '../level/LevelHud';
 import { LevelWorld, type WorldEvent } from '../level/LevelWorld';
@@ -44,6 +44,7 @@ interface LevelSession {
   readonly fx: Fx;
   readonly hud: LevelHud;
   readonly sfx: Sfx;
+  readonly backdrop: Backdrop;
   readonly uiCamera: Phaser.Cameras.Scene2D.Camera;
   readonly fixedStep: FixedStep;
   frame: CameraFrame;
@@ -88,7 +89,7 @@ export class SlingScene extends Phaser.Scene {
     uiCamera.ignore(worldLayer);
     this.cameras.main.setBackgroundColor(SKY_TOP).ignore(hudLayer);
 
-    buildBackdrop(this, worldLayer, level);
+    const backdrop = buildBackdrop(this, worldLayer, level);
     const rules = new LevelRun({
       shots: level.shots,
       mice: level.mice,
@@ -114,6 +115,7 @@ export class SlingScene extends Phaser.Scene {
         },
       }),
       sfx: new Sfx(this),
+      backdrop,
       uiCamera,
       fixedStep: new FixedStep(PHYSICS_STEP_MS / MS_PER_SEC, MAX_FRAME_SEC),
       frame: frameFor(this.scale.width, this.scale.height, level.world),
@@ -295,6 +297,7 @@ export class SlingScene extends Phaser.Scene {
     // Свёрнутый WebView даёт нулевой размер: зум 0 сломал бы камеру до следующего resize.
     if (width <= 0 || height <= 0) return;
     session.frame = frameFor(width, height, session.level.world);
+    session.backdrop.layout(session.frame);
     const camera = this.cameras.main;
     camera.setSize(width, height);
     if (session.isIntroDone) {
