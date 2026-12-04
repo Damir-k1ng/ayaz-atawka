@@ -30,6 +30,8 @@ export interface TwistConfig {
     readonly repairCost: number;
     /** Доля максимального тепла, которую возвращает одна починка. */
     readonly repairRatio: number;
+    /** Чинить можно, когда не хватает хотя бы такой доли максимального тепла. */
+    readonly minRepairDeficitRatio: number;
   };
   /** Таяние в долях максимального тепла постройки в секунду. */
   readonly melt: {
@@ -77,7 +79,7 @@ export const TWIST: TwistConfig = {
     snowfallLayersPerSec: 0.4,
     slowPerLayer: 0.1,
   },
-  build: { repairCost: 10, repairRatio: 0.5 },
+  build: { repairCost: 10, repairRatio: 0.5, minRepairDeficitRatio: 0.25 },
   melt: {
     baseRatePerSec: 0.01,
     torchRatePerSec: 0.08,
@@ -144,6 +146,10 @@ export function validateTwistConfig(config: TwistConfig): readonly string[] {
   check(
     isRatio(build.repairRatio) && build.repairRatio > 0,
     'build.repairRatio must be within (0, 1]',
+  );
+  check(
+    isRatio(build.minRepairDeficitRatio) && build.minRepairDeficitRatio <= build.repairRatio,
+    'build.minRepairDeficitRatio must be within 0..repairRatio, otherwise a repair overshoots',
   );
 
   check(isRatio(melt.baseRatePerSec), 'melt.baseRatePerSec must be within 0..1');

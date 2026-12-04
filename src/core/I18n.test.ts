@@ -76,6 +76,6 @@ describe('I18n', () => {
   it('formats parameters in the active language', () => {
     const i18n = new I18n('en');
 
-    expect(i18n.t('hello.telegramOn', { version: '8.0' })).toBe('Telegram Mini App, version 8.0');
+    expect(i18n.t('hud.wave', { current: 2, total: 5 })).toBe('Wave 2 of 5');
   });
 });

@@ -366,6 +366,30 @@ describe('BattleSim: snowman', () => {
     expect(sim.projectiles).toHaveLength(0);
   });
 
+  it('defends itself in the top row against the mouse gnawing it', () => {
+    const sim = new BattleSim(makeConfig());
+    sim.dispatch({ type: 'build', kind: 'snowman', col: 2, row: 0 });
+
+    const events = run(sim, 8);
+
+    // Мышь упирается в верхний край поля на y ≈ −0.1: снеговик обязан её видеть.
+    expect(sim.kills).toBe(1);
+    expect(sim.buildingAt(2, 0)).not.toBeNull();
+    expect(events.filter((event) => event.type === 'enemyHit')).toHaveLength(3);
+  });
+
+  it('never lets the snow reserve go negative after spending', () => {
+    const exact: TwistConfig = { ...QUIET_TWIST, snow: { ...QUIET_TWIST.snow, startAmount: 25 } };
+    const sim = new BattleSim(makeConfig({ twist: exact, waves: [QUIET_WAVE] }));
+
+    expect(sim.dispatch({ type: 'build', kind: 'snowman', col: 2, row: 6 })).toEqual({ ok: true });
+    expect(sim.snow).toBe(0);
+    expect(sim.dispatch({ type: 'build', kind: 'wall', col: 0, row: 0 })).toEqual({
+      ok: false,
+      reason: 'not_enough_snow',
+    });
+  });
+
   it('does not shoot at a mouse that has already passed it', () => {
     const sim = new BattleSim(makeConfig());
     run(sim, 6);
@@ -464,7 +488,7 @@ describe('BattleSim: repair', () => {
   it('never repairs above the maximum and rejects a full building', () => {
     const sim = new BattleSim(makeConfig({ twist: MELTING_TWIST, waves: [QUIET_WAVE] }));
     sim.dispatch({ type: 'build', kind: 'wall', col: 1, row: 1 });
-    run(sim, 20);
+    run(sim, 30);
 
     expect(sim.dispatch({ type: 'repair', col: 1, row: 1 })).toEqual({ ok: true });
     expect(sim.buildingAt(1, 1)?.heat).toBe(150);
@@ -474,6 +498,30 @@ describe('BattleSim: repair', () => {
     });
   });
 
+  it('refuses to repair a nearly intact building, so a stray tap does not waste snow', () => {
+    const sim = new BattleSim(makeConfig({ twist: MELTING_TWIST, waves: [QUIET_WAVE] }));
+    sim.dispatch({ type: 'build', kind: 'wall', col: 1, row: 1 });
+    run(sim, 10);
+    const snowBefore = sim.snow;
+
+    // Не хватает 10% тепла, а порог починки — четверть.
+    expect(sim.dispatch({ type: 'repair', col: 1, row: 1 })).toEqual({
+      ok: false,
+      reason: 'already_full',
+    });
+    expect(sim.snow).toBe(snowBefore);
+    expect(sim.buildingAt(1, 1)?.heat).toBeCloseTo(135, 0);
+  });
+
+  it('allows a repair exactly at the deficit threshold', () => {
+    const sim = new BattleSim(makeConfig({ twist: MELTING_TWIST, waves: [QUIET_WAVE] }));
+    sim.dispatch({ type: 'build', kind: 'wall', col: 1, row: 1 });
+    run(sim, 25.2);
+
+    expect(sim.dispatch({ type: 'repair', col: 1, row: 1 })).toEqual({ ok: true });
+    expect(sim.buildingAt(1, 1)?.heat).toBe(150);
+  });
+
   it('rejects a repair without a building or without snow', () => {
     const exact: TwistConfig = {
       ...MELTING_TWIST,
@@ -481,7 +529,7 @@ describe('BattleSim: repair', () => {
     };
     const sim = new BattleSim(makeConfig({ twist: exact, waves: [QUIET_WAVE] }));
     sim.dispatch({ type: 'build', kind: 'wall', col: 1, row: 1 });
-    run(sim, 10);
+    run(sim, 40);
 
     expect(sim.dispatch({ type: 'repair', col: 4, row: 4 })).toEqual({
       ok: false,

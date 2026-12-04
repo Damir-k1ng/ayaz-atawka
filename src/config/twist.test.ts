@@ -41,6 +41,14 @@ describe('validateTwistConfig', () => {
     expect(validateTwistConfig(broken)).toContain('roll.startMass must be >= roll.minMass');
   });
 
+  it('rejects a repair threshold larger than one repair restores', () => {
+    const broken: TwistConfig = { ...TWIST, build: { ...TWIST.build, minRepairDeficitRatio: 0.8 } };
+
+    expect(validateTwistConfig(broken)).toContain(
+      'build.minRepairDeficitRatio must be within 0..repairRatio, otherwise a repair overshoots',
+    );
+  });
+
   it('rejects a missing snow verb', () => {
     const broken: TwistConfig = { ...TWIST, twist: { ...TWIST.twist, verbs: ['build', 'melt'] } };
 
@@ -51,7 +59,7 @@ describe('validateTwistConfig', () => {
     const broken: TwistConfig = {
       ...TWIST,
       snow: { ...TWIST.snow, startAmount: -1, maxDepth: 2.5, yieldPerLayer: Number.NaN },
-      build: { repairCost: 0, repairRatio: 1.5 },
+      build: { repairCost: 0, repairRatio: 1.5, minRepairDeficitRatio: 0.25 },
       melt: { ...TWIST.melt, baseRatePerSec: 2, torchRadiusCells: -1 },
       roll: { ...TWIST.roll, damageCost: 0, refundRatio: Number.POSITIVE_INFINITY },
       slide: { ...TWIST.slide, iceCells: 0, speedMul: -1 },

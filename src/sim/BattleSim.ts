@@ -235,7 +235,7 @@ export class BattleSim {
     if (isEnemyInside) return reject('cell_occupied');
     if (this.snow < stats.cost) return reject('not_enough_snow');
 
-    this.snowAmount -= stats.cost;
+    this.spendSnow(stats.cost);
     const building: Building = {
       id: this.takeId(),
       kind,
@@ -254,11 +254,15 @@ export class BattleSim {
     const building = this.findBuilding(col, row);
     if (building === null) return reject('no_building');
     if (!this.config.balance.buildings[building.kind].isRepairable) return reject('not_repairable');
-    if (building.heat >= building.maxHeat) return reject('already_full');
-    const { repairCost, repairRatio } = this.config.twist.build;
+    const { repairCost, repairRatio, minRepairDeficitRatio } = this.config.twist.build;
+    // Почти целую постройку чинить нельзя: случайный тап по ней не должен тратить снег впустую.
+    const deficit = building.maxHeat - building.heat;
+    if (deficit <= 0 || deficit < building.maxHeat * minRepairDeficitRatio) {
+      return reject('already_full');
+    }
     if (this.snow < repairCost) return reject('not_enough_snow');
 
-    this.snowAmount -= repairCost;
+    this.spendSnow(repairCost);
     building.heat = Math.min(building.heat + building.maxHeat * repairRatio, building.maxHeat);
     this.eventQueue.push({ type: 'repaired', id: building.id });
     return OK;
@@ -435,11 +439,11 @@ export class BattleSim {
     }
   }
 
-  /** Есть ли на дорожке снеговика мышь, которая уже вышла на поле и ещё не прошла его. */
+  /** Есть ли на дорожке снеговика мышь, которая подошла к полю и ещё не прошла его. */
   private hasTargetAbove(building: Building): boolean {
     const lowestY = building.row + PROJECTILE_START_OFFSET;
     return this.enemyList.some(
-      (enemy) => enemy.lane === building.col && enemy.hp > 0 && enemy.y >= 0 && enemy.y <= lowestY,
+      (enemy) => enemy.lane === building.col && this.isTargetable(enemy) && enemy.y <= lowestY,
     );
   }
 
@@ -462,7 +466,7 @@ export class BattleSim {
   private findProjectileTarget(lane: number, newY: number, previousY: number): Enemy | null {
     let target: Enemy | null = null;
     for (const enemy of this.enemyList) {
-      if (enemy.lane !== lane || enemy.hp <= 0) continue;
+      if (enemy.lane !== lane || !this.isTargetable(enemy)) continue;
       if (enemy.y < newY || enemy.y > previousY + HIT_TOLERANCE_CELLS) continue;
       if (target === null || enemy.y > target.y) target = enemy;
     }
@@ -509,6 +513,19 @@ export class BattleSim {
     return (
       this.buildingList.find((building) => building.col === col && building.row === row) ?? null
     );
+  }
+
+  /**
+   * Можно ли стрелять по мыши. Она должна дойти до дистанции остановки у верхнего края поля:
+   * иначе снеговик в верхнем ряду не видел бы мышь, которая его уже грызёт.
+   */
+  private isTargetable(enemy: Enemy): boolean {
+    return enemy.hp > 0 && enemy.y >= -this.config.balance.blockDistanceCells;
+  }
+
+  /** Списывает снег. Допуск округления не должен увести запас в отрицательные доли. */
+  private spendSnow(amount: number): void {
+    this.snowAmount = Math.max(this.snowAmount - amount, 0);
   }
 
   private takeId(): number {
