@@ -20,16 +20,17 @@ npm install
 npm run dev
 ```
 
-| Команда                 | Что делает                               |
-| ----------------------- | ---------------------------------------- |
-| `npm run dev`           | Локальный сервер с горячей перезагрузкой |
-| `npm run build`         | Проверка типов и сборка в `dist/`        |
-| `npm run preview`       | Просмотр готовой сборки                  |
-| `npm run typecheck`     | Проверка типов TypeScript                |
-| `npm run lint`          | ESLint                                   |
-| `npm run test`          | Тесты Vitest                             |
-| `npm run test:coverage` | Тесты с отчётом о покрытии               |
-| `npm run check`         | Типы, линтер и тесты подряд              |
+| Команда                 | Что делает                                   |
+| ----------------------- | -------------------------------------------- |
+| `npm run dev`           | Локальный сервер с горячей перезагрузкой     |
+| `npm run build`         | Проверка типов и сборка в `dist/`            |
+| `npm run preview`       | Просмотр готовой сборки                      |
+| `npm run typecheck`     | Проверка типов TypeScript                    |
+| `npm run lint`          | ESLint                                       |
+| `npm run test`          | Тесты Vitest                                 |
+| `npm run test:coverage` | Тесты с отчётом о покрытии                   |
+| `npm run check`         | Типы, линтер и тесты с покрытием подряд      |
+| `npm run deploy`        | Проверки, сборка, публикация на GitHub Pages |
 
 Файл `.env` для запуска не нужен: секретов в клиенте нет.
 
@@ -39,7 +40,17 @@ Phaser 3.90.0, TypeScript (strict), Vite, Vitest. Бой считается в �
 
 ## Деплой
 
-Каждый push в `main` запускает [GitHub Actions](.github/workflows/deploy.yml): проверка типов, линтер, тесты, сборка, публикация на GitHub Pages. Сборка использует относительные пути, поэтому `dist/` можно положить на любой статический хостинг с HTTPS.
+Игра публикуется на GitHub Pages из ветки `gh-pages`:
+
+```bash
+npm run deploy
+```
+
+Скрипт [scripts/deploy.mjs](scripts/deploy.mjs) требует чистого рабочего дерева, запускает проверки (типы, линтер, тесты с покрытием), собирает проект и отправляет содержимое `dist/` в ветку `gh-pages`. Если проверки красные, публикации не будет.
+
+Настройка один раз: Settings → Pages → Source: «Deploy from a branch», ветка `gh-pages`, папка `/`.
+
+Каждый push в `main` дополнительно проверяется в [GitHub Actions](.github/workflows/check.yml). Сборка использует относительные пути, поэтому `dist/` можно положить на любой статический хостинг с HTTPS.
 
 ## Подключение к Telegram
 
