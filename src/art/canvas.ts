@@ -22,6 +22,11 @@ export function paintTexture(
   texture.refresh();
 }
 
+/** Цвет 0xRRGGBB с прозрачностью — строкой для Canvas 2D. */
+export function rgba(color: number, alpha: number): string {
+  return `rgba(${(color >> 16) & 0xff}, ${(color >> 8) & 0xff}, ${color & 0xff}, ${alpha})`;
+}
+
 export function radial(
   ctx: Ctx,
   x: number,

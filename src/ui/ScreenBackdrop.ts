@@ -1,6 +1,8 @@
 import * as Phaser from 'phaser';
-import { ART } from '../art/assetManifest';
+import { ART, isFileTexture } from '../art/assetManifest';
 import { BACKDROP_WIDTH, SKY_TOP } from '../art/environment';
+import { coverScreen } from '../art/photoLayout';
+import { addWindowLights } from '../art/photoLights';
 
 const BASE_HEIGHT = 720;
 const GROUND_LINE = 0.86;
@@ -16,8 +18,8 @@ export interface ScreenBackdrop {
 }
 
 /**
- * Зимний пейзаж на весь экран для меню и итогов: те же слои, что и на уровне,
- * но в координатах экрана.
+ * Зимний пейзаж на весь экран для меню и итогов: тот же фон, что и на уровне,
+ * но в координатах экрана, и тот же снегопад.
  */
 export function buildScreenBackdrop(
   scene: Phaser.Scene,
@@ -25,6 +27,31 @@ export function buildScreenBackdrop(
   height: number,
 ): ScreenBackdrop {
   scene.cameras.main.setBackgroundColor(SKY_TOP);
+  const backdrop = isFileTexture(scene, ART.scenePhoto)
+    ? buildPhotoScreen(scene, width, height)
+    : buildPaintedScreen(scene, width, height);
+  addScreenSnowfall(scene, width, height, backdrop.scale);
+  return backdrop;
+}
+
+/** CGI-пейзаж заполняет экран без искажения; снежное поле внизу. */
+function buildPhotoScreen(scene: Phaser.Scene, width: number, height: number): ScreenBackdrop {
+  const frame = scene.textures.getFrame(ART.scenePhoto);
+  const cover = coverScreen({ width: frame.realWidth, height: frame.realHeight }, width, height);
+  scene.add
+    .image(cover.centerX, cover.bottom, ART.scenePhoto)
+    .setOrigin(0.5, 1)
+    .setDisplaySize(cover.displayWidth, cover.displayHeight);
+  addWindowLights(scene, cover, 1);
+  // Персонажи меню соразмерны базовому экрану 720 по высоте, как и раньше.
+  return {
+    groundY: height * GROUND_LINE,
+    scale: Math.min(height / BASE_HEIGHT, width / NARROW_WIDTH),
+  };
+}
+
+/** Слои, нарисованные кодом: запасной фон, если файл пейзажа не загрузился. */
+function buildPaintedScreen(scene: Phaser.Scene, width: number, height: number): ScreenBackdrop {
   // По высоте, но не крупнее, чем позволяет ширина (портрет), и не уже экрана (сверхширокий).
   const scale = Math.max(
     Math.min(height / BASE_HEIGHT, width / NARROW_WIDTH),
@@ -65,6 +92,15 @@ export function buildScreenBackdrop(
     repeat: -1,
     ease: 'Sine.easeInOut',
   });
+  return { groundY, scale };
+}
+
+function addScreenSnowfall(
+  scene: Phaser.Scene,
+  width: number,
+  height: number,
+  scale: number,
+): void {
   const snowfall = scene.add.particles(0, 0, ART.fx.flake, {
     x: { min: 0, max: width },
     y: -20,
@@ -77,7 +113,6 @@ export function buildScreenBackdrop(
   });
   snowfall.setDepth(50);
   snowfall.fastForward(15000);
-  return { groundY, scale };
 }
 
 /** Тёмная полупрозрачная плашка под текстом, чтобы он читался на любом фоне. */

@@ -1,8 +1,17 @@
 import type * as Phaser from 'phaser';
 import { createRng } from '../core/rng';
 import type { BlockMaterial } from '../sling/level';
-import { ART, isFileTexture } from './assetManifest';
-import { ellipse, linear, paintTexture, radial, roundRect, starPath, type Ctx } from './canvas';
+import { ART, isFileTexture, SCENE_PHOTO } from './assetManifest';
+import {
+  ellipse,
+  linear,
+  paintTexture,
+  radial,
+  rgba,
+  roundRect,
+  starPath,
+  type Ctx,
+} from './canvas';
 
 /** Снежок занимает круг SNOWBALL_TEX_R в квадрате SNOWBALL_TEX (остальное — свечение). */
 export const SNOWBALL_TEX = 64;
@@ -317,6 +326,40 @@ export function paintBlock(
   );
 }
 
+/** Вертикальная растушёвка цвета color: сверху непрозрачно, снизу прозрачно (или наоборот). */
+function paintFade(scene: Phaser.Scene, key: string, color: number, isOpaqueTop: boolean): void {
+  paintTexture(scene, key, 4, 256, (ctx, w, h) => {
+    const [top, bottom] = isOpaqueTop ? [1, 0] : [0, 1];
+    ctx.fillStyle = linear(ctx, 0, 0, 0, h, [
+      [0, rgba(color, top)],
+      [1, rgba(color, bottom)],
+    ]);
+    ctx.fillRect(0, 0, w, h);
+  });
+}
+
+/** Стыки CGI-пейзажа с небом и снегом и тёплый ореол окон юрт. */
+function paintPhotoEdges(scene: Phaser.Scene): void {
+  paintFade(scene, ART.fx.skyFade, SCENE_PHOTO.topColor, true);
+  paintFade(scene, ART.fx.skyShade, SCENE_PHOTO.skyShadeColor, true);
+  paintFade(scene, ART.fx.snowFade, SCENE_PHOTO.bottomColor, false);
+  paintTexture(scene, ART.fx.windowGlow, 64, 64, (ctx) => {
+    const light = SCENE_PHOTO.windowColor;
+    ellipse(
+      ctx,
+      32,
+      32,
+      32,
+      32,
+      radial(ctx, 32, 32, 32, [
+        [0, rgba(light, 0.9)],
+        [0.35, rgba(light, 0.4)],
+        [1, rgba(light, 0)],
+      ]),
+    );
+  });
+}
+
 function paintFx(scene: Phaser.Scene): void {
   paintTexture(scene, ART.fx.shadow, 128, 32, (ctx) => {
     ctx.save();
@@ -391,6 +434,7 @@ function paintFx(scene: Phaser.Scene): void {
       ctx.restore();
     }
   });
+  paintPhotoEdges(scene);
   paintTexture(scene, ART.fx.ring, 128, 128, (ctx) => {
     ctx.strokeStyle = 'rgba(235, 248, 255, 0.9)';
     ctx.lineWidth = 6;

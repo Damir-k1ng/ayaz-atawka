@@ -33,6 +33,8 @@ export const ART = {
   mountains: 'art-mountains',
   hills: 'art-hills',
   ground: 'art-ground',
+  /** Готовый CGI-пейзаж ночи (только файл): если он есть, слои фона выше не нужны. */
+  scenePhoto: 'art-scene-photo',
   fx: {
     flake: 'fx-flake',
     puff: 'fx-puff',
@@ -44,6 +46,11 @@ export const ART = {
     vignette: 'fx-vignette',
     fog: 'fx-fog',
     moonRays: 'fx-moon-rays',
+    /** Растушёвки на стыках пейзажа с небом и снегом (уже в нужном цвете: Canvas не тонирует). */
+    skyFade: 'fx-sky-fade',
+    skyShade: 'fx-sky-shade',
+    snowFade: 'fx-snow-fade',
+    windowGlow: 'fx-window-glow',
   },
   ui: {
     starFull: 'ui-star-full',
@@ -52,6 +59,7 @@ export const ART = {
 } as const;
 
 const SPRITES = 'assets/sprites';
+const BACKGROUNDS = 'assets/backgrounds';
 
 /**
  * Файлы, которые заменяют нарисованные кодом картинки. Пути — от корня сайта
@@ -68,7 +76,37 @@ export const ART_FILES: Readonly<Record<string, string>> = {
   [ART.snowball]: `${SPRITES}/snowball.png`,
   [ART.material.wood]: `${SPRITES}/plank-wood.png`,
   [ART.material.ice]: `${SPRITES}/block-ice.png`,
+  [ART.scenePhoto]: `${BACKGROUNDS}/night-steppe.webp`,
 };
+
+/**
+ * Разметка пейзажа night-steppe.webp (1672×941) в долях картинки:
+ * где снежное поле под ногами, где луна и окна юрт, какого цвета края.
+ */
+export const SCENE_PHOTO = {
+  /** Высота картинки в мире уровня (мир 1600×900): горы и луна целиком, поле под крепостью. */
+  displayHeight: 1000,
+  /** Линия снега, на которую ставится земля физики. */
+  groundAt: 0.85,
+  moon: { x: 0.849, y: 0.112 },
+  /** Тёплые окна юрт: центр и размер ореола в долях ширины. */
+  windows: [
+    { x: 0.519, y: 0.519, size: 0.014 },
+    { x: 0.586, y: 0.506, size: 0.016 },
+    { x: 0.608, y: 0.51, size: 0.011 },
+    { x: 0.699, y: 0.489, size: 0.018 },
+    { x: 0.727, y: 0.493, size: 0.011 },
+    { x: 0.775, y: 0.493, size: 0.014 },
+    { x: 0.809, y: 0.495, size: 0.036 },
+    { x: 0.883, y: 0.487, size: 0.03 },
+  ],
+  /** Средний цвет верхнего и нижнего края: в него растворяются стыки с небом и снегом. */
+  topColor: 0x0b2c68,
+  bottomColor: 0x4462a8,
+  /** Ночное небо высоко над пейзажем (портрет). */
+  skyShadeColor: 0x05081c,
+  windowColor: 0xffc46b,
+} as const;
 
 /** Точки на картинке-файле в долях её ширины и высоты. */
 export interface RelativePoint {
