@@ -49,8 +49,9 @@ export const LEVEL_1: LevelDef = {
     cube('ice', 1376, FLOOR_1 - PLANK_H),
   ],
   mice: [
-    { id: 'soldier', kind: 'soldier', x: 1130, y: GROUND_Y - 30 },
-    { id: 'helmet', kind: 'helmet', x: 1320, y: GROUND_Y - 32 },
-    { id: 'king', kind: 'king', x: 1225, y: TOP - 40 },
+    // y — центр тела: половина высоты мыши над опорой (размеры в config/sling.ts).
+    { id: 'soldier', kind: 'soldier', x: 1130, y: GROUND_Y - 46 },
+    { id: 'helmet', kind: 'helmet', x: 1320, y: GROUND_Y - 44 },
+    { id: 'king', kind: 'king', x: 1225, y: TOP - 57 },
   ] satisfies readonly MouseDef[],
 };

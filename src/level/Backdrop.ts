@@ -43,6 +43,42 @@ export function buildBackdrop(
     .setDepth(-90)
     .setBlendMode('ADD');
   const moon = scene.add.image(width * 0.8, 150, ART.moon).setDepth(-85);
+  // Лучи луны пробиваются сквозь морозный воздух.
+  const moonRays = scene.add
+    .image(moon.x - 120, moon.y, ART.fx.moonRays)
+    .setOrigin(0.5, 0)
+    .setDisplaySize(900, 900)
+    .setRotation(0.35)
+    .setAlpha(0.1)
+    .setBlendMode('ADD')
+    .setDepth(-84);
+  // Полосы тумана между лесом и землёй дают глубину.
+  const fogFar = scene.add
+    .image(centerX, groundY - 70, ART.fx.fog)
+    .setDisplaySize(BACKDROP_WIDTH, 200)
+    .setAlpha(0.5)
+    .setDepth(-75);
+  const fogNear = scene.add
+    .image(centerX + 200, groundY - 10, ART.fx.fog)
+    .setDisplaySize(BACKDROP_WIDTH, 150)
+    .setAlpha(0.35)
+    .setDepth(-65);
+  scene.tweens.add({
+    targets: moonRays,
+    alpha: { from: 0.06, to: 0.13 },
+    duration: 5200,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+  scene.tweens.add({
+    targets: [fogFar, fogNear],
+    x: '+=140',
+    duration: 14000,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
   const mountains = scene.add
     .image(centerX, groundY - 90, ART.mountains)
     .setOrigin(0.5, 1)
@@ -104,5 +140,18 @@ export function buildBackdrop(
   // Снегопад уже идёт, когда игрок впервые видит сцену.
   snowfall.fastForward(20000);
 
-  layer.add([sky, stars, aurora, moon, mountains, hills, ground, deepSnow, snowfall]);
+  layer.add([
+    sky,
+    stars,
+    aurora,
+    moon,
+    moonRays,
+    mountains,
+    fogFar,
+    hills,
+    fogNear,
+    ground,
+    deepSnow,
+    snowfall,
+  ]);
 }

@@ -19,10 +19,16 @@ export interface MaterialRules {
   readonly restitution: number;
 }
 
+/**
+ * Мышь — стоящая фигурка: тело-прямоугольник со скруглёнными углами по силуэту спрайта,
+ * чтобы снежок попадал и в голову, а мышь могла опрокинуться. Масса прежняя, как у
+ * круглых тел первой версии, поэтому баланс ударов не сдвинулся.
+ */
 export interface MouseRules {
-  readonly radius: number;
+  readonly width: number;
+  readonly height: number;
   readonly hp: number;
-  readonly density: number;
+  readonly mass: number;
 }
 
 export interface SnowballRules {
@@ -61,9 +67,9 @@ export const SLING = {
     ice: { hp: 5, density: 0.001, friction: 0.15, restitution: 0.1 },
   } satisfies Readonly<Record<BlockMaterial, MaterialRules>>,
   mice: {
-    soldier: { radius: 28, hp: 3.5, density: 0.0015 },
-    helmet: { radius: 30, hp: 8, density: 0.0018 },
-    king: { radius: 38, hp: 10, density: 0.0015 },
+    soldier: { width: 42, height: 92, hp: 3.5, mass: 3.7 },
+    helmet: { width: 52, height: 88, hp: 8, mass: 5.1 },
+    king: { width: 80, height: 114, hp: 10, mass: 6.8 },
   } satisfies Readonly<Record<MouseKind, MouseRules>>,
   impact: {
     minSpeed: 1,

@@ -9,6 +9,10 @@ type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 const DEPTH_PARTICLES = 45;
 const DEPTH_TEXT = 50;
 const GRAVITY = 900;
+/** Удар сильнее этого (пикселей за шаг) даёт кольцо ударной волны. */
+const SHOCKWAVE_MIN_STRENGTH = 8;
+const FIREWORK_BURSTS = 7;
+const FIREWORK_GAP_MS = 260;
 
 /** Частицы разрушения, облачка снега, искры и всплывающие очки. */
 export class Fx {
@@ -19,6 +23,7 @@ export class Fx {
   private readonly puffs: Emitter;
   private readonly sparks: Emitter;
   private readonly flakes: Emitter;
+  private readonly fireworks: Emitter;
 
   constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer) {
     this.scene = scene;
@@ -50,6 +55,16 @@ export class Fx {
       rotate: { min: 0, max: 360 },
       blendMode: 'ADD',
     });
+    this.fireworks = this.emitter(ART.fx.spark, {
+      emitting: false,
+      lifespan: { min: 900, max: 1600 },
+      speed: { min: 200, max: 560 },
+      gravityY: 320,
+      scale: { start: 2.2, end: 0 },
+      rotate: { min: 0, max: 360 },
+      tint: [0xffd36b, 0xffffff, 0x9fe8ff, 0xffa64d],
+      blendMode: 'ADD',
+    });
     this.flakes = this.emitter(ART.fx.flake, {
       emitting: false,
       lifespan: { min: 400, max: 800 },
@@ -71,6 +86,45 @@ export class Fx {
 
   snowHit(at: Vec2, strength: number): void {
     this.flakes.explode(Math.min(24, Math.round(4 + strength * 1.5)), at.x, at.y);
+    if (strength >= SHOCKWAVE_MIN_STRENGTH) this.shockwave(at, strength);
+  }
+
+  /** Кольцо ударной волны: расходится и тает. */
+  shockwave(at: Vec2, strength: number): void {
+    const ring = this.scene.add
+      .image(at.x, at.y, ART.fx.ring)
+      .setBlendMode('ADD')
+      .setDepth(DEPTH_PARTICLES)
+      .setScale(0.15);
+    this.layer.add(ring);
+    this.scene.tweens.add({
+      targets: ring,
+      scale: Math.min(1.6, 0.5 + strength * 0.07),
+      alpha: { from: 0.9, to: 0 },
+      duration: 420,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        ring.destroy();
+      },
+    });
+  }
+
+  /** След летящего снежка: снежная пыль позади. */
+  trail(at: Vec2): void {
+    this.flakes.emitParticleAt(at.x, at.y, 1);
+  }
+
+  /** Победный салют: золотые искры и снежинки над полем, один залп за другим. */
+  celebrate(center: Vec2, spread: number): void {
+    for (let i = 0; i < FIREWORK_BURSTS; i += 1) {
+      this.scene.time.delayedCall(i * FIREWORK_GAP_MS, () => {
+        const x = center.x + (Math.random() - 0.5) * spread;
+        const y = center.y - Math.random() * spread * 0.35;
+        this.fireworks.explode(36, x, y);
+        this.flakes.explode(14, x, y);
+        this.shockwave({ x, y }, 10);
+      });
+    }
   }
 
   mouseDefeated(at: Vec2): void {

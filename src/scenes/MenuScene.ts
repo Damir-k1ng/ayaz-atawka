@@ -14,6 +14,11 @@ const PLAY_KEYS: readonly string[] = ['Enter', 'NumpadEnter', 'Space'];
 const PANEL_MAX_WIDTH = 820;
 const SIDE_PADDING = 48;
 const HERO_HEIGHT = 380;
+/** Ширина экрана, при которой герой и мыши в полный размер. */
+const CAST_FULL_WIDTH = 1100;
+/** Центр группы мышей отстоит от правого края на столько (в полный размер). */
+const CAST_RIGHT_OFFSET = 170;
+const EDGE_GAP = 16;
 const DEPTH = { cast: 40, ui: 70 } as const;
 /** Мыши справа: сдвиг по ширине экрана и высота картинки. */
 const CAST = [
@@ -103,28 +108,37 @@ export class MenuScene extends Phaser.Scene {
 
   /** Герой слева, мыши справа — сразу видно, кто против кого. */
   private addCast(width: number, groundY: number): void {
+    // На узком экране вся группа уменьшается, чтобы герой и мыши не упирались в края.
+    const castScale = Math.min(1, width / CAST_FULL_WIDTH);
     const hero = this.add
-      .image(width * 0.17, groundY + 10, ART.ayaz)
+      .image(0, groundY + 10, ART.ayaz)
       .setOrigin(0.5, 1)
       .setDepth(DEPTH.cast);
-    hero.setScale(HERO_HEIGHT / hero.height);
+    const heroScale = (HERO_HEIGHT * castScale) / hero.height;
+    hero.setScale(heroScale);
+    hero.setX(Math.max(width * 0.17, hero.displayWidth / 2 + EDGE_GAP));
     this.tweens.add({
       targets: hero,
-      scaleY: hero.scaleY * 1.025,
+      scaleY: heroScale * 1.025,
       duration: 1400,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
+    const anchorX = width - CAST_RIGHT_OFFSET * castScale - EDGE_GAP;
     for (const member of CAST) {
       const mouse = this.add
-        .image(width * (0.83 + member.dx), groundY + 6, ART.mouse[member.kind])
+        .image(
+          anchorX + member.dx * CAST_FULL_WIDTH * castScale,
+          groundY + 6,
+          ART.mouse[member.kind],
+        )
         .setOrigin(0.5, 0.92)
         .setDepth(DEPTH.cast);
-      mouse.setScale(member.height / mouse.height);
+      mouse.setScale((member.height * castScale) / mouse.height);
       this.tweens.add({
         targets: mouse,
-        y: groundY - 10,
+        y: groundY - 10 * castScale,
         duration: 500 + member.height * 2,
         yoyo: true,
         repeat: -1,

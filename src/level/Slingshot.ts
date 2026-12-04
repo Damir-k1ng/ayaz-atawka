@@ -1,7 +1,13 @@
 import * as Phaser from 'phaser';
-import { ART } from '../art/assetManifest';
-import { AYAZ_TEX_H } from '../art/characters';
-import { SLING_TEX_H, SLING_TEX_W, SLING_TIPS, SNOWBALL_TEX, SNOWBALL_TEX_R } from '../art/props';
+import {
+  ART,
+  AYAZ_FILE_CRYSTAL,
+  isFileTexture,
+  SLING_FILE_TIPS,
+  type RelativePoint,
+} from '../art/assetManifest';
+import { AYAZ_PAINTED_CRYSTAL, AYAZ_TEX_H } from '../art/characters';
+import { SLING_TEX_H, SLING_TEX_W, SLING_TIPS, snowballDisplaySize } from '../art/props';
 import { SLING } from '../config/sling';
 import { clampPull, launchVelocity, predictPath, type Vec2 } from '../sling/aim';
 import type { LevelDef } from '../sling/level';
@@ -16,6 +22,8 @@ export interface SlingshotCallbacks {
 }
 
 const DEPTH = {
+  shadow: 11,
+  glow: 29,
   backBand: 27,
   pouch: 28,
   frontBand: 31,
@@ -24,8 +32,12 @@ const DEPTH = {
   dots: 40,
   queue: 25,
 } as const;
-const BAND_COLOR = 0x5a2d1a;
+const BAND_COLOR = 0x6b3a1f;
+const BAND_SHADE = 0x2a1208;
 const BAND_WIDTH = 7;
+/** Герой отклоняется назад вместе с натяжением, градусы при полном натяжении. */
+const AYAZ_PULL_LEAN = -6;
+const CRYSTAL_GLOW_SCALE = 5;
 const SINK_INTO_SNOW = 14;
 const AYAZ_OFFSET_X = -175;
 const DOT_COUNT = 16;
@@ -48,6 +60,7 @@ export class Slingshot {
   private readonly frontBand: Phaser.GameObjects.Graphics;
   private readonly pouch: Phaser.GameObjects.Image;
   private readonly ayaz: Phaser.GameObjects.Image;
+  private readonly ayazScale: number;
   private readonly dots: Phaser.GameObjects.Image[] = [];
   private readonly queue: Phaser.GameObjects.Image[] = [];
   private isReady = false;
@@ -67,25 +80,40 @@ export class Slingshot {
     this.callbacks = callbacks;
     this.anchor = { x: level.sling.x, y: level.sling.y };
     const groundY = level.world.groundY;
-    const slingTop = groundY + SINK_INTO_SNOW - SLING_TEX_H;
-    const slingLeft = level.sling.x - SLING_TEX_W / 2;
-    this.tipLeft = { x: slingLeft + SLING_TIPS.left.x, y: slingTop + SLING_TIPS.left.y };
-    this.tipRight = { x: slingLeft + SLING_TIPS.right.x, y: slingTop + SLING_TIPS.right.y };
-
+    // Рогатка (код или спрайт) подгоняется по высоте; концы рогов — из её картинки.
     const sling = scene.add
       .image(level.sling.x, groundY + SINK_INTO_SNOW, ART.sling)
       .setOrigin(0.5, 1)
-      .setDisplaySize(SLING_TEX_W, SLING_TEX_H)
       .setDepth(DEPTH.sling);
+    sling.setScale(SLING_TEX_H / sling.height);
+    const tips = isFileTexture(scene, ART.sling)
+      ? SLING_FILE_TIPS
+      : {
+          left: { x: SLING_TIPS.left.x / SLING_TEX_W, y: SLING_TIPS.left.y / SLING_TEX_H },
+          right: { x: SLING_TIPS.right.x / SLING_TEX_W, y: SLING_TIPS.right.y / SLING_TEX_H },
+        };
+    const toWorld = (point: RelativePoint): Vec2 => ({
+      x: sling.x + (point.x - 0.5) * sling.displayWidth,
+      y: sling.y - (1 - point.y) * sling.displayHeight,
+    });
+    this.tipLeft = toWorld(tips.left);
+    this.tipRight = toWorld(tips.right);
+
     this.ayaz = scene.add
       .image(level.sling.x + AYAZ_OFFSET_X, groundY + 8, ART.ayaz)
       .setOrigin(0.5, 1)
       .setDepth(DEPTH.ayaz);
     // Файл героя может быть любого размера: подгоняем по высоте, пропорции сохраняются.
-    this.ayaz.setScale(AYAZ_TEX_H / this.ayaz.height);
+    this.ayazScale = AYAZ_TEX_H / this.ayaz.height;
+    this.ayaz.setScale(this.ayazScale);
+    const shadows = [
+      this.addShadow(this.ayaz.x, groundY + 6, this.ayaz.displayWidth * 0.8),
+      this.addShadow(sling.x, groundY + 8, sling.displayWidth * 0.7),
+    ];
+    const glow = this.addCrystalGlow();
     this.backBand = scene.add.graphics().setDepth(DEPTH.backBand);
     this.frontBand = scene.add.graphics().setDepth(DEPTH.frontBand);
-    const snowballSize = (SNOWBALL_TEX * SLING.snowball.radius) / SNOWBALL_TEX_R;
+    const snowballSize = snowballDisplaySize(scene, SLING.snowball.radius);
     this.pouch = scene.add
       .image(this.anchor.x, this.anchor.y, ART.snowball)
       .setDisplaySize(snowballSize, snowballSize)
@@ -102,6 +130,8 @@ export class Slingshot {
       );
     }
     layer.add([
+      ...shadows,
+      glow,
       sling,
       this.ayaz,
       this.backBand,
@@ -114,7 +144,7 @@ export class Slingshot {
     // Герой спокойно дышит.
     scene.tweens.add({
       targets: this.ayaz,
-      scaleY: this.ayaz.scaleY * 1.02,
+      scaleY: this.ayazScale * 1.02,
       duration: 1400,
       yoyo: true,
       repeat: -1,
@@ -130,6 +160,57 @@ export class Slingshot {
 
   get restPoint(): Vec2 {
     return this.anchor;
+  }
+
+  /** Победа: герой подпрыгивает от радости. */
+  celebrate(): void {
+    this.scene.tweens.add({
+      targets: this.ayaz,
+      y: this.ayaz.y - 46,
+      angle: { from: -4, to: 4 },
+      duration: 260,
+      yoyo: true,
+      repeat: 3,
+      ease: 'Quad.easeOut',
+    });
+  }
+
+  /** Поражение: герой поникает. */
+  mourn(): void {
+    this.scene.tweens.add({ targets: this.ayaz, angle: 7, duration: 500, ease: 'Sine.easeOut' });
+  }
+
+  /** Мягкая контактная тень на снегу: персонаж стоит на земле, а не висит над ней. */
+  private addShadow(x: number, y: number, width: number): Phaser.GameObjects.Image {
+    return this.scene.add
+      .image(x, y, ART.fx.shadow)
+      .setDisplaySize(width, width * 0.18)
+      .setDepth(DEPTH.shadow);
+  }
+
+  /** Тёплое свечение ледяного кристалла на посохе — живой источник света у героя. */
+  private addCrystalGlow(): Phaser.GameObjects.Image {
+    const crystal = isFileTexture(this.scene, ART.ayaz) ? AYAZ_FILE_CRYSTAL : AYAZ_PAINTED_CRYSTAL;
+    const glow = this.scene.add
+      .image(
+        this.ayaz.x + (crystal.x - 0.5) * this.ayaz.displayWidth,
+        this.ayaz.y - (1 - crystal.y) * this.ayaz.displayHeight,
+        ART.fx.flake,
+      )
+      .setScale(CRYSTAL_GLOW_SCALE)
+      .setTint(0x9fe8ff)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(DEPTH.glow);
+    this.scene.tweens.add({
+      targets: glow,
+      alpha: { from: 0.45, to: 0.95 },
+      scale: { from: CRYSTAL_GLOW_SCALE * 0.85, to: CRYSTAL_GLOW_SCALE * 1.15 },
+      duration: 1100,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+    return glow;
   }
 
   /** Сцена разрешает (или запрещает) натягивать. shotsLeft — снежки, включая заряженный. */
@@ -184,10 +265,12 @@ export class Slingshot {
     this.cancelDrag();
     if (velocity === null || !this.callbacks.onRelease(from, velocity)) return;
     this.pouch.setVisible(false);
+    // Бросок: рывок вперёд и пружинящий возврат.
     this.scene.tweens.add({
       targets: this.ayaz,
-      angle: { from: -6, to: 0 },
-      duration: 260,
+      angle: { from: 8, to: 0 },
+      scaleX: { from: this.ayazScale * 1.06, to: this.ayazScale },
+      duration: 320,
       ease: 'Back.easeOut',
     });
   };
@@ -202,6 +285,7 @@ export class Slingshot {
           };
     this.pull = clampPull(this.anchor, target, SLING.aim.maxPull);
     const ratio = Math.hypot(this.pull.x, this.pull.y) / SLING.aim.maxPull;
+    this.ayaz.setAngle(AYAZ_PULL_LEAN * ratio);
     const step = Math.floor(ratio / STRETCH_SOUND_STEP);
     if (step !== this.lastStretchStep) {
       this.lastStretchStep = step;
@@ -223,10 +307,15 @@ export class Slingshot {
     const bandEnd = this.isReady ? pouchAt : this.anchor;
     this.backBand
       .clear()
+      .lineStyle(BAND_WIDTH + 4, BAND_SHADE, 0.6)
+      .lineBetween(this.tipRight.x, this.tipRight.y, bandEnd.x, bandEnd.y)
       .lineStyle(BAND_WIDTH, BAND_COLOR, 1)
       .lineBetween(this.tipRight.x, this.tipRight.y, bandEnd.x, bandEnd.y);
+    // Резинка в два слоя: тёмная подложка даёт объём и отделяет её от снега.
     this.frontBand
       .clear()
+      .lineStyle(BAND_WIDTH + 5, BAND_SHADE, 0.6)
+      .lineBetween(this.tipLeft.x, this.tipLeft.y, bandEnd.x, bandEnd.y)
       .lineStyle(BAND_WIDTH + 1, BAND_COLOR, 1)
       .lineBetween(this.tipLeft.x, this.tipLeft.y, bandEnd.x, bandEnd.y);
     this.drawTrajectory(pouchAt);

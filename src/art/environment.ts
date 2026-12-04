@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
 import { createRng, type Rng } from '../core/rng';
 import { ART } from './assetManifest';
-import { ellipse, linear, paintTexture, radial, type Ctx } from './canvas';
+import { ellipse, linear, paintTexture, radial, type Ctx, type Painter } from './canvas';
 
 /** Ширина слоёв фона: с запасом на широкие экраны по бокам мира. */
 export const BACKDROP_WIDTH = 2400;
@@ -263,6 +263,24 @@ function paintGround(ctx: Ctx, width: number, height: number): void {
 }
 
 /** Рисует слои окружения, если для них нет файлов. */
+/**
+ * Глубина резкости: дальние слои размыты и подёрнуты холодной дымкой, поэтому
+ * объёмные персонажи и постройки на переднем плане читаются «в фокусе».
+ * Размытие делается один раз при отрисовке текстуры, в игре оно ничего не стоит.
+ * Где ctx.filter не поддерживается (старый Safari), слой просто останется резким.
+ */
+function withDepthOfField(painter: Painter, blurPx: number, haze: string): Painter {
+  return (ctx, width, height) => {
+    ctx.filter = `blur(${blurPx}px)`;
+    painter(ctx, width, height);
+    ctx.filter = 'none';
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, 0, width, height);
+    ctx.globalCompositeOperation = 'source-over';
+  };
+}
+
 export function paintEnvironment(scene: Phaser.Scene): void {
   paintTexture(scene, ART.sky, 8, 512, paintSky);
   paintTexture(scene, ART.stars, 1200, 520, paintStars);
@@ -270,7 +288,19 @@ export function paintEnvironment(scene: Phaser.Scene): void {
     paintAurora(ctx, w);
   });
   paintTexture(scene, ART.moon, 260, 260, paintMoon);
-  paintTexture(scene, ART.mountains, BACKDROP_WIDTH, 360, paintMountains);
-  paintTexture(scene, ART.hills, BACKDROP_WIDTH, 300, paintHills);
+  paintTexture(
+    scene,
+    ART.mountains,
+    BACKDROP_WIDTH,
+    360,
+    withDepthOfField(paintMountains, 4, 'rgba(70, 90, 160, 0.3)'),
+  );
+  paintTexture(
+    scene,
+    ART.hills,
+    BACKDROP_WIDTH,
+    300,
+    withDepthOfField(paintHills, 2.5, 'rgba(40, 55, 115, 0.22)'),
+  );
   paintTexture(scene, ART.ground, BACKDROP_WIDTH, 240, paintGround);
 }

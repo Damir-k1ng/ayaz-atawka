@@ -1,6 +1,6 @@
 import type * as Phaser from 'phaser';
 import type { MouseKind } from '../sling/level';
-import { ART } from './assetManifest';
+import { ART, isFileTexture } from './assetManifest';
 import { ellipse, linear, paintTexture, radial, starPath, type Ctx } from './canvas';
 
 /** Мышь рисуется в квадрате MOUSE_TEX; круг тела (радиус физики) — MOUSE_BODY_R. */
@@ -11,6 +11,8 @@ const BODY_Y = 80;
 
 export const AYAZ_TEX_W = 190;
 export const AYAZ_TEX_H = 270;
+/** Кристалл посоха на нарисованном кодом герое, в долях картинки. */
+export const AYAZ_PAINTED_CRYSTAL = { x: 150 / 190, y: 58 / 270 } as const;
 
 interface MouseLook {
   readonly furLight: string;
@@ -498,6 +500,9 @@ function paintAyaz(ctx: Ctx): void {
 /** Рисует героев и мышей, если для них нет файлов. */
 export function paintCharacters(scene: Phaser.Scene): void {
   for (const kind of ['soldier', 'helmet', 'king'] as const) {
+    // Мышь из файла (Higgsfield) и «раненая» мышь, нарисованная кодом, выглядели бы
+    // как два разных персонажа. Для спрайта ранение показывают эффекты (LevelWorld).
+    if (isFileTexture(scene, ART.mouse[kind])) continue;
     paintTexture(scene, ART.mouse[kind], MOUSE_TEX, MOUSE_TEX, paintMouse(kind, false));
     paintTexture(scene, ART.mouseHurt[kind], MOUSE_TEX, MOUSE_TEX, paintMouse(kind, true));
   }

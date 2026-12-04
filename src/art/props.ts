@@ -1,7 +1,7 @@
 import type * as Phaser from 'phaser';
 import { createRng } from '../core/rng';
 import type { BlockMaterial } from '../sling/level';
-import { ART } from './assetManifest';
+import { ART, isFileTexture } from './assetManifest';
 import { ellipse, linear, paintTexture, radial, roundRect, starPath, type Ctx } from './canvas';
 
 /** Снежок занимает круг SNOWBALL_TEX_R в квадрате SNOWBALL_TEX (остальное — свечение). */
@@ -235,13 +235,74 @@ function paintCracks(ctx: Ctx, w: number, h: number, color: string): void {
 }
 
 /** Текстура блока под точный размер его тела, обычная и с трещинами. */
+/** Поля вокруг фигуры в спрайтах, нарезанных scripts/slice-sheet.mjs. */
+const SLICE_PADDING = 4;
+
+/** Картинка-файл для рисования на canvas. Нет файла — null. */
+function fileImage(scene: Phaser.Scene, key: string): HTMLImageElement | null {
+  if (!isFileTexture(scene, key)) return null;
+  const image = scene.textures.get(key).getSourceImage();
+  return image instanceof HTMLImageElement ? image : null;
+}
+
+/** Размер картинки снежка, при котором видимый шар совпадает с телом радиуса radius. */
+export function snowballDisplaySize(scene: Phaser.Scene, radius: number): number {
+  const image = fileImage(scene, ART.snowball);
+  if (image === null) return (SNOWBALL_TEX * radius) / SNOWBALL_TEX_R;
+  return (2 * radius * image.width) / (image.width - SLICE_PADDING * 2);
+}
+
+/**
+ * Укладывает образец материала вдоль длинной стороны блока без искажения пропорций:
+ * по толщине образец масштабируется, по длине повторяется. Дерево обрезается на конце,
+ * как распил; лёд делится на целые кубы (они чуть вытягиваются, чтобы не было обрубков).
+ */
+function tileSwatch(
+  ctx: Ctx,
+  image: HTMLImageElement,
+  width: number,
+  height: number,
+  isWhole: boolean,
+): void {
+  const isVertical = height > width;
+  const length = isVertical ? height : width;
+  const thickness = isVertical ? width : height;
+  const scale = thickness / image.height;
+  const natural = image.width * scale;
+  const segment = isWhole ? length / Math.max(1, Math.round(length / natural)) : natural;
+  ctx.save();
+  if (isVertical) {
+    // Поворот на 90°: рисуем «лёжа», длина блока идёт вдоль оси x.
+    ctx.translate(width, 0);
+    ctx.rotate(Math.PI / 2);
+  }
+  for (let x = 0; x < length - 0.5; x += segment) {
+    const drawLength = Math.min(segment, length - x);
+    const sourceWidth = isWhole ? image.width : drawLength / scale;
+    ctx.drawImage(image, 0, 0, sourceWidth, image.height, x, 0, drawLength, thickness);
+  }
+  ctx.restore();
+  // Мягкая тень по краю отделяет блок от соседей и фона.
+  ctx.strokeStyle = 'rgba(8, 12, 36, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, width - 2, height - 2);
+}
+
 export function paintBlock(
   scene: Phaser.Scene,
   material: BlockMaterial,
   width: number,
   height: number,
 ): void {
-  const paint = material === 'wood' ? paintWood : paintIce;
+  const swatch = fileImage(scene, ART.material[material]);
+  const paint =
+    swatch === null
+      ? material === 'wood'
+        ? paintWood
+        : paintIce
+      : (ctx: Ctx, w: number, h: number): void => {
+          tileSwatch(ctx, swatch, w, h, material === 'ice');
+        };
   const crackColor = material === 'wood' ? 'rgba(35, 15, 3, 0.85)' : 'rgba(255, 255, 255, 0.95)';
   paintTexture(scene, blockTextureKey(material, width, height, false), width, height, paint);
   paintTexture(
@@ -257,6 +318,86 @@ export function paintBlock(
 }
 
 function paintFx(scene: Phaser.Scene): void {
+  paintTexture(scene, ART.fx.shadow, 128, 32, (ctx) => {
+    ctx.save();
+    ctx.scale(1, 0.25);
+    ellipse(
+      ctx,
+      64,
+      64,
+      64,
+      64,
+      radial(ctx, 64, 64, 64, [
+        [0, 'rgba(6, 10, 34, 0.55)'],
+        [0.6, 'rgba(6, 10, 34, 0.25)'],
+        [1, 'rgba(6, 10, 34, 0)'],
+      ]),
+    );
+    ctx.restore();
+  });
+  paintTexture(scene, ART.fx.vignette, 256, 256, (ctx) => {
+    ctx.fillStyle = radial(ctx, 128, 128, 182, [
+      [0.45, 'rgba(4, 6, 24, 0)'],
+      [0.8, 'rgba(4, 6, 24, 0.35)'],
+      [1, 'rgba(4, 6, 24, 0.75)'],
+    ]);
+    ctx.fillRect(0, 0, 256, 256);
+  });
+  paintTexture(scene, ART.fx.fog, 512, 128, (ctx) => {
+    ctx.save();
+    ctx.scale(1, 0.25);
+    for (const [x, r] of [
+      [90, 120],
+      [250, 160],
+      [420, 130],
+    ] as const) {
+      ellipse(
+        ctx,
+        x,
+        256,
+        r,
+        r,
+        radial(ctx, x, 256, r, [
+          [0, 'rgba(215, 230, 255, 0.55)'],
+          [1, 'rgba(215, 230, 255, 0)'],
+        ]),
+      );
+    }
+    ctx.restore();
+  });
+  paintTexture(scene, ART.fx.moonRays, 512, 512, (ctx) => {
+    // Конус света от луны вниз-влево: несколько полупрозрачных лучей, размытых как в дымке.
+    ctx.filter = 'blur(14px)';
+    ctx.translate(256, 0);
+    for (const [angle, width] of [
+      [-0.18, 0.1],
+      [-0.02, 0.06],
+      [0.14, 0.09],
+      [0.3, 0.05],
+    ] as const) {
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.fillStyle = linear(ctx, 0, 0, 0, 512, [
+        [0, 'rgba(210, 228, 255, 0.5)'],
+        [1, 'rgba(210, 228, 255, 0)'],
+      ]);
+      ctx.beginPath();
+      ctx.moveTo(-6, 0);
+      ctx.lineTo(6, 0);
+      ctx.lineTo(512 * width, 512);
+      ctx.lineTo(-512 * width, 512);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+  paintTexture(scene, ART.fx.ring, 128, 128, (ctx) => {
+    ctx.strokeStyle = 'rgba(235, 248, 255, 0.9)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(64, 64, 58, 0, Math.PI * 2);
+    ctx.stroke();
+  });
   paintTexture(scene, ART.fx.flake, 16, 16, (ctx) => {
     ellipse(
       ctx,

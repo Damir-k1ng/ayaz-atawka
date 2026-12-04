@@ -1,7 +1,6 @@
 import type * as Phaser from 'phaser';
 import { ART } from '../art/assetManifest';
-import { MOUSE_BODY_R, MOUSE_TEX } from '../art/characters';
-import { blockTextureKey, paintBlock, SNOWBALL_TEX, SNOWBALL_TEX_R } from '../art/props';
+import { blockTextureKey, paintBlock, snowballDisplaySize } from '../art/props';
 import { SLING } from '../config/sling';
 import type { Vec2 } from '../sling/aim';
 import { impactDamage } from '../sling/damage';
@@ -46,6 +45,11 @@ interface MouseEntity {
   readonly def: MouseDef;
   readonly body: Body;
   readonly view: Image;
+  /** Масштаб картинки в покое: от него считаются «дыхание» и сжатие при ударе. */
+  readonly baseScale: number;
+  /** Звёздочки над головой оглушённой мыши. */
+  readonly dizzy: Image[];
+  readonly shadow: Image;
   hp: number;
   isHurt: boolean;
 }
@@ -54,6 +58,7 @@ interface SnowballEntity {
   readonly kind: 'snowball';
   readonly body: Body;
   readonly view: Image;
+  readonly shadow: Image;
 }
 
 type Entity = BlockEntity | MouseEntity | SnowballEntity;
@@ -88,7 +93,18 @@ function contactPoint(
 const OUT_MARGIN = 260;
 /** Удары медленнее этого не дают ни звука, ни эффекта. */
 const IMPACT_EVENT_MIN_SPEED = 3;
-const DEPTH = { block: 20, ice: 21, mouse: 25, snowball: 30 } as const;
+const DEPTH = { shadow: 11, block: 20, ice: 21, mouse: 25, snowball: 30, dizzy: 32 } as const;
+/** На какой высоте над снегом тень пропадает совсем. */
+const SHADOW_FADE_HEIGHT = 380;
+const SHADOW_ALPHA = 0.85;
+/** Картинка мыши чуть выше тела: уши и шапка выступают над прямоугольником. */
+const MOUSE_VISUAL_SCALE = 1.1;
+/** Скругление углов тела мыши — доля ширины: мышь может и стоять, и катиться. */
+const MOUSE_CHAMFER = 0.35;
+const HURT_TINT = 0xffb4b4;
+const DIZZY_STARS = 3;
+const DIZZY_RADIUS = 22;
+const DIZZY_SPEED = 5;
 
 /**
  * Физический мир уровня: тела Matter и их картинки. Тела и картинки отдельны,
@@ -131,13 +147,15 @@ export class LevelWorld {
       body,
       this.scene.matter.vector.create(velocity.x, velocity.y),
     );
-    const size = (SNOWBALL_TEX * rules.radius) / SNOWBALL_TEX_R;
+    const size = snowballDisplaySize(this.scene, rules.radius);
     const view = this.scene.add
       .image(at.x, at.y, ART.snowball)
       .setDisplaySize(size, size)
       .setDepth(DEPTH.snowball);
     this.layer.add(view);
-    this.entities.set(body.id, { kind: 'snowball', body, view });
+    const shadow = this.addShadow();
+    this.placeShadow(shadow, body);
+    this.entities.set(body.id, { kind: 'snowball', body, view, shadow });
   }
 
   /** Убирает снежки перед следующим выстрелом. Возвращает, где они лежали. */
@@ -181,7 +199,40 @@ export class LevelWorld {
         continue;
       }
       entity.view.setPosition(x, y).setRotation(entity.body.angle);
+      if (entity.kind !== 'block') this.placeShadow(entity.shadow, entity.body);
+      if (entity.kind === 'mouse') this.spinDizzy(entity);
     }
+  }
+
+  /** Тень лежит на снегу под телом и бледнеет и сжимается, чем выше тело. */
+  private placeShadow(shadow: Image, body: Body): void {
+    const groundY = this.level.world.groundY;
+    const height = Math.max(0, groundY - body.bounds.max.y);
+    const closeness = Math.max(0, 1 - height / SHADOW_FADE_HEIGHT);
+    const width = (body.bounds.max.x - body.bounds.min.x) * (0.6 + 0.6 * closeness);
+    shadow
+      .setPosition(body.position.x, groundY + 4)
+      .setDisplaySize(width, width * 0.2)
+      .setAlpha(SHADOW_ALPHA * closeness);
+  }
+
+  private addShadow(): Image {
+    const shadow = this.scene.add.image(0, 0, ART.fx.shadow).setDepth(DEPTH.shadow);
+    this.layer.add(shadow);
+    return shadow;
+  }
+
+  /** Звёздочки кружат над головой оглушённой мыши. */
+  private spinDizzy(entity: MouseEntity): void {
+    if (entity.dizzy.length === 0) return;
+    const top = entity.body.position.y - SLING.mice[entity.def.kind].height * 0.62;
+    entity.dizzy.forEach((star, index) => {
+      const angle = this.elapsedSec * DIZZY_SPEED + (index * Math.PI * 2) / entity.dizzy.length;
+      star.setPosition(
+        entity.body.position.x + Math.cos(angle) * DIZZY_RADIUS,
+        top + Math.sin(angle) * DIZZY_RADIUS * 0.35,
+      );
+    });
   }
 
   /** Начались столкновения: урон обоим телам каждой пары. */
@@ -251,14 +302,47 @@ export class LevelWorld {
       this.defeatMouse(entity);
       return;
     }
+    this.squash(entity);
     if (!entity.isHurt) {
       entity.isHurt = true;
-      entity.view.setTexture(ART.mouseHurt[entity.def.kind]);
+      this.showHurt(entity);
     }
     this.events.push({
       type: 'mouseHurt',
       at: { x: entity.body.position.x, y: entity.body.position.y },
     });
+  }
+
+  /** Короткое сжатие от удара: картинка «проседает» и пружинит обратно. */
+  private squash(entity: MouseEntity): void {
+    const { view, baseScale } = entity;
+    this.scene.tweens.add({
+      targets: view,
+      scaleX: baseScale * 1.25,
+      scaleY: baseScale * 0.78,
+      duration: 90,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+    });
+  }
+
+  /**
+   * Ранение. У нарисованных кодом мышей есть своя «раненая» картинка; спрайт из файла
+   * остаётся тем же персонажем, а ранение видно по румянцу и звёздочкам над головой.
+   */
+  private showHurt(entity: MouseEntity): void {
+    const hurtKey = ART.mouseHurt[entity.def.kind];
+    if (this.scene.textures.exists(hurtKey)) {
+      entity.view.setTexture(hurtKey);
+      return;
+    }
+    entity.view.setTint(HURT_TINT);
+    for (let i = 0; i < DIZZY_STARS; i += 1) {
+      const star = this.scene.add.image(0, 0, ART.fx.spark).setDepth(DEPTH.dizzy).setScale(0.8);
+      this.layer.add(star);
+      entity.dizzy.push(star);
+    }
+    this.spinDizzy(entity);
   }
 
   private defeatMouse(entity: MouseEntity): void {
@@ -277,6 +361,8 @@ export class LevelWorld {
     this.wakeAll();
     this.scene.tweens.killTweensOf(entity.view);
     entity.view.destroy();
+    if (entity.kind !== 'block') entity.shadow.destroy();
+    if (entity.kind === 'mouse') for (const star of entity.dizzy) star.destroy();
   }
 
   /**
@@ -313,27 +399,39 @@ export class LevelWorld {
 
   private addMouse(def: MouseDef): void {
     const rules = SLING.mice[def.kind];
-    const body = this.scene.matter.add.circle(def.x, def.y, rules.radius, {
+    const body = this.scene.matter.add.rectangle(def.x, def.y, rules.width, rules.height, {
       label: `mouse-${def.id}`,
-      density: rules.density,
+      chamfer: { radius: rules.width * MOUSE_CHAMFER },
+      // Плотность из массы: сколько бы ни весила форма тела, мышь весит как задано в балансе.
+      density: rules.mass / (rules.width * rules.height),
       friction: 0.8,
       restitution: 0.15,
     });
     const view = this.scene.add.image(def.x, def.y, ART.mouse[def.kind]).setDepth(DEPTH.mouse);
-    // Файл из Higgsfield может быть любого размера: масштаб считаем от ширины текстуры.
-    const scale = (rules.radius / MOUSE_BODY_R) * (MOUSE_TEX / view.width);
-    view.setScale(scale);
+    // Картинка любого размера (код или файл Higgsfield) подгоняется по высоте тела.
+    const baseScale = (rules.height * MOUSE_VISUAL_SCALE) / view.height;
+    view.setScale(baseScale);
     this.layer.add(view);
     // Мыши «дышат»: сцена живая даже в покое.
     this.scene.tweens.add({
       targets: view,
-      scaleY: scale * 1.05,
-      scaleX: scale * 0.97,
+      scaleY: baseScale * 1.04,
+      scaleX: baseScale * 0.98,
       duration: 700 + Math.random() * 300,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
     });
-    this.entities.set(body.id, { kind: 'mouse', def, body, view, hp: rules.hp, isHurt: false });
+    this.entities.set(body.id, {
+      kind: 'mouse',
+      def,
+      body,
+      view,
+      baseScale,
+      dizzy: [],
+      shadow: this.addShadow(),
+      hp: rules.hp,
+      isHurt: false,
+    });
   }
 }

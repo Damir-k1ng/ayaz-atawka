@@ -152,6 +152,11 @@ export class SlingScene extends Phaser.Scene {
     for (const event of world.drainEvents()) this.applyWorldEvent(session, event);
     session.hud.setScore(rules.score);
 
+    if (rules.phase === 'flying') {
+      const snowball = world.activeSnowball();
+      if (snowball !== null) session.fx.trail(snowball);
+    }
+
     const before = rules.phase;
     rules.update(stepSec, world.isCalm());
     if (before === 'flying' && rules.phase === 'aiming') {
@@ -207,6 +212,16 @@ export class SlingScene extends Phaser.Scene {
       BANNER_MS,
     );
     session.sfx.play(isVictory ? 'win' : 'lose');
+    if (isVictory) {
+      session.sling.celebrate();
+      const { level } = session;
+      session.fx.celebrate(
+        { x: level.world.width * 0.7, y: level.world.groundY - 320 },
+        level.world.width * 0.5,
+      );
+    } else {
+      session.sling.mourn();
+    }
     getTelegram().haptic(isVictory ? 'success' : 'error');
     // Таймер сцены снимается при выходе, поэтому «Заново» до конца паузы безопасно.
     this.time.delayedCall(RESULT_DELAY_MS, () => {

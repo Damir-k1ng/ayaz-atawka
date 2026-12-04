@@ -31,6 +31,7 @@ export class LevelHud {
   private readonly mouseIcons: Map<string, Phaser.GameObjects.Image>;
   private readonly hint: Phaser.GameObjects.Text;
   private readonly banner: Phaser.GameObjects.Text;
+  private readonly vignette: Phaser.GameObjects.Image;
   private shownScore = 0;
   private width = 0;
   private height = 0;
@@ -43,6 +44,9 @@ export class LevelHud {
   ) {
     this.scene = scene;
     this.layer = layer;
+    // Виньетка затемняет края кадра и собирает взгляд в центре; лежит под всем интерфейсом.
+    this.vignette = scene.add.image(0, 0, ART.fx.vignette).setOrigin(0).setDepth(0);
+    layer.add(this.vignette);
     this.restartButton = new Button(scene, {
       x: 0,
       y: 0,
@@ -69,10 +73,8 @@ export class LevelHud {
     this.scoreText = this.text('0', 52, PALETTE.snow, true).setOrigin(1, 0);
     this.mouseIcons = new Map(
       mice.map((mouse) => {
-        const icon = scene.add
-          .image(0, 0, ART.mouse[mouse.kind])
-          .setDisplaySize(ICON_SIZE, ICON_SIZE)
-          .setDepth(100);
+        const icon = scene.add.image(0, 0, ART.mouse[mouse.kind]).setDepth(100);
+        icon.setScale(ICON_SIZE / icon.height);
         layer.add(icon);
         return [mouse.id, icon];
       }),
@@ -91,6 +93,7 @@ export class LevelHud {
   layout(width: number, height: number): void {
     this.width = width;
     this.height = height;
+    this.vignette.setDisplaySize(width, height);
     const top = MARGIN + BUTTON_SIZE / 2;
     this.restartButton.setPosition(MARGIN + BUTTON_SIZE / 2, top);
     this.menuButton.setPosition(MARGIN * 1.5 + BUTTON_SIZE * 1.5, top);
