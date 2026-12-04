@@ -2,7 +2,7 @@
   "name": "ayaz-atawka",
   "version": "0.1.0",
   "private": true,
-  "description": "Ayaz Atawka: Ночь Щелкунчика — snow tower defense, Telegram Mini App",
+  "description": "Ayaz Atawka: Ночь Щелкунчика — slingshot physics game with snowballs, Telegram Mini App",
   "license": "MIT",
   "type": "module",
   "engines": {

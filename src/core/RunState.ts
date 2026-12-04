@@ -1,4 +1,5 @@
 import { computeScore, type ScoreBreakdown, type ScoreRules } from '../sim/score';
+import type { LevelResult } from '../sling/LevelRun';
 import type { BattlePhase } from '../sim/types';
 
 export type BattleOutcome = 'won' | 'lost';
@@ -55,4 +56,15 @@ export function setBattleResult(result: BattleResult | null): void {
 
 export function getBattleResult(): BattleResult | null {
   return lastResult;
+}
+
+// Итог уровня с рогаткой: сцена уровня пишет, сцена результата читает.
+let lastLevelResult: LevelResult | null = null;
+
+export function setLevelResult(result: LevelResult | null): void {
+  lastLevelResult = result;
+}
+
+export function getLevelResult(): LevelResult | null {
+  return lastLevelResult;
 }

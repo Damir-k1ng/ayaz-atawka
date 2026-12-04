@@ -7,7 +7,8 @@ export const ru = {
   'error.boot': 'Не удалось запустить игру. Обновите страницу.',
 
   'menu.play': 'Играть',
-  'menu.goal': 'Защити ёлку от армии Мышиного короля. Твоё единственное оружие — снег.',
+  'menu.goal':
+    'Мышиный король захватил ледяную заставу. Натяни рогатку Аяза и сбей мышей снежками!',
 
   'hud.snow': 'Снег: {amount}',
   'hud.lives': 'Ёлка: {lives}',
@@ -27,13 +28,18 @@ export const ru = {
   'reject.waveInProgress': 'Волна уже идёт',
   'reject.generic': 'Так нельзя',
 
-  'result.won': 'Ёлка спасена!',
-  'result.lost': 'Мыши унесли игрушки',
+  'level.title': 'Уровень 1 · Ледяная застава',
+  'level.won': 'Победа!',
+  'level.lost': 'Снежки кончились…',
+  'hud.score': 'Очки',
+  'hud.hint': 'Потяни снежок назад и отпусти!',
+  'result.won': 'Застава освобождена!',
+  'result.lost': 'Мыши устояли',
   'result.score': 'Очки: {score}',
-  'result.kills': 'За мышей: {points}',
-  'result.snow': 'За снег: {points}',
-  'result.lives': 'За ёлку: {points}',
-  'result.speed': 'За скорость: {points}',
+  'result.mice': 'За мышей: {points}',
+  'result.blocks': 'За постройки: {points}',
+  'result.snowballs': 'За снежки: {points}',
+  'result.miceCount': 'Мыши: {defeated} из {total}',
   'result.again': 'Заново',
   'result.menu': 'В меню',
 } as const;

@@ -52,7 +52,14 @@ export default defineConfig({
     environment: 'node',
     coverage: {
       provider: 'v8',
-      include: ['src/core/**', 'src/sim/**', 'src/config/**', 'src/locales/**'],
+      include: [
+        'src/core/**',
+        'src/sim/**',
+        'src/sling/**',
+        'src/art/photoLayout.ts',
+        'src/config/**',
+        'src/locales/**',
+      ],
       // services — три строки хранения ссылки, проверяется в браузере.
       exclude: ['**/*.test.ts', 'src/core/services.ts'],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
